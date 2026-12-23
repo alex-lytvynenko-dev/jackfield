@@ -1,0 +1,67 @@
+# Using the dashboard
+
+![The list of devices, with the printer that is plugged in at the top](images/devices.png)
+
+## Networks
+
+A network is a named collection of devices with its own map and history. Its devices may sit in different subnets. The menu next to the
+title makes, opens, renames, copies and deletes networks, and saves them to a file or opens them from one. New findings go to the
+network that is open when the cable is plugged in.
+
+## Devices and ports
+
+A device that was plugged in before is recognized by its MAC address and updated, not added again.
+
+Every device has at least one port, and a port takes one cable. Click on a port, in the list or on the map, to connect it to a port of
+another device. Without a choice it takes the next free one. A port has a number, counted from left to right, and may have a label such
+as WAN. Give a port the number of another and the two change places.
+
+Many routers and switches have a MAC address for each port. When such a device is plugged in at another port, it is recognized by its name,
+address and neighbouring MAC addresses, and the port is added to it. Where the devices give no sign of belonging together, join them
+by hand: **This is a port of another device** moves an entry, and **Separate** undoes a wrong match.
+
+## Addresses
+
+An IP address belongs to a port. A device shows the address of its WAN port when that is known, with the others below it.
+
+- Routers have a WAN and a LAN address. Both are filled in when the Pi finds them. "Dynamic" marks a WAN address that changes, such as that of a 4G router.
+- A computer can have several network cards, wired or Wi-Fi. **Add network card** gives each one a label, an IP and a MAC address.
+- Every recorded address can be changed. What you type in stays over later connections, and one click goes back to the recorded one.
+- When the Pi gets an address from a router, it asks the router's network (at most 254 addresses) who is there. Known devices get their address by MAC, and the others are listed in the router's panel. Devices that are off do not answer.
+
+## Switches
+
+A managed switch introduces itself, and TP-Link Easy Smart models answer a question about their model and ports. For any other, use
+**Add switch** with its number of ports.
+
+## Uplink groups
+
+Two or more internet routers that stand in for each other go into an uplink group with **Uplink** on the map. The group has one place at the
+top, one active router and the others in reserve. **Make active** switches over without redrawing the rest, and each switch is kept with
+its time. The WAN port of the next router keeps one address for each router in the group.
+
+## The map
+
+The map runs from the internet down and is drawn by the dashboard itself. Cables never run behind a box and never share a path.
+
+- Drag a device onto another to connect their next free ports.
+- Click on a cable to change its connection or its color.
+- **Save as PDF** makes an A4 page with searchable text. It uses Chrome, Edge or Brave. **Save as SVG** needs neither.
+
+## AI
+
+Choose the provider and model in **Setup**, and whether new devices are guessed automatically.
+
+| Provider | Needs |
+|---|---|
+| Claude subscription | [Claude Code](https://claude.com/claude-code) on this Mac, signed in |
+| Anthropic API key | A key, kept in the Keychain |
+| OpenAI-compatible | An address, such as `http://localhost:11434/v1` for Ollama, and a key if it asks for one |
+
+A guess is shown in italics until you enter a name yourself. **AI context** holds what you know about the whole network, and the notes of a
+device what you know about that one; both improve the guess. **Ask the AI** on the map gives an opinion about the whole network and answers
+questions. It only advises and never changes anything.
+
+## Language
+
+EN / УКР at the top switches the dashboard and new AI answers.

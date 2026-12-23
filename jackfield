@@ -1,0 +1,3 @@
+#!/bin/sh
+# Starts the control center and opens the dashboard.
+cd "$(dirname "$0")/center" && exec python3 -m jackfield "$@"

@@ -1,0 +1,7 @@
+# Everything the control center records about your networks
+data/
+*.db
+*.db-*
+
+__pycache__/
+.DS_Store

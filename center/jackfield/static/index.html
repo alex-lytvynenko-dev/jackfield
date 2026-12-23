@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jackfield</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<header>
+  <h1><img src="icon.svg" alt="" width="28" height="28">Jackfield</h1>
+  <button id="network" aria-haspopup="true" aria-expanded="false"></button>
+  <nav role="tablist">
+    <button role="tab" data-view="devices" data-t="Devices">Devices</button>
+    <button role="tab" data-view="map" data-t="Map">Map</button>
+    <button role="tab" data-view="history" data-t="History">History</button>
+    <button role="tab" data-view="setup" data-t="Setup">Setup</button>
+  </nav>
+  <button id="context" data-t="AI context">AI context</button>
+  <div id="lang" role="group" aria-label="Language, Мова"><button data-lang="en" lang="en" title="English">EN</button><button data-lang="uk" lang="uk" title="Українська">УКР</button></div>
+  <div id="pi" role="status"><div id="why" hidden></div></div>
+</header>
+<div id="menu" hidden></div>
+<main>
+  <section id="port" aria-live="polite"></section>
+  <section id="view"><div class="empty" id="loading" data-t="Loading the devices saved on this Mac…">Loading the devices saved on this Mac…</div></section>
+</main>
+<aside id="panel" hidden></aside>
+<div id="stale" role="status" hidden><span data-t="The dashboard was updated.">The dashboard was updated.</span> <button data-t="Show the new version">Show the new version</button></div>
+<div id="toast" role="alert" hidden></div>
+<script src="app.js" type="module"></script>
+</html>

@@ -1,0 +1,30 @@
+# Development
+
+| Folder | Contents |
+|---|---|
+| `agent/` | Runs on the Pi: port and namespace (`netif.py`), frames (`packets.py`), questions (`probe.py`), one plug-in (`session.py`), service (`agent.py`), installer |
+| `center/jackfield/` | Runs on the Mac: web server (`__main__.py`), storage (`store.py`, `ports.py`, `cables.py`, `uplink.py`), SSH (`link.py`), AI (`ai.py`), MikroTik (`routers.py`), PDF (`pdf.py`), demo (`demo.py`) |
+| `center/jackfield/static/` | The dashboard, plain JavaScript modules without a build step. `map.js` works out the picture |
+| `tests/` | Tests and stand-ins |
+
+Python's standard library only, on both sides. There is nothing to build.
+
+## Tests
+
+```bash
+python3 -m unittest discover tests
+```
+
+They need neither a Pi nor a network. The map test uses Node.js and the PDF test a Chromium browser; without them these are skipped.
+
+`tests/on_pi.sh user@raspberrypi.local` plays a device, a DHCP client, a router, the main network and a switch on a Pi, in a sandbox without root. It leaves nothing behind.
+
+`tests/fake_mikrotik.py` is a stand-in for the router's API.
+
+## Texts and languages
+
+Each text in the dashboard goes through `t(...)` or `say(...)` and has its translation in `static/i18n.js`. `tests/test_language.py` fails when one is missing.
+
+## Test data
+
+Use invented devices, names and addresses only, never recordings from a real network.

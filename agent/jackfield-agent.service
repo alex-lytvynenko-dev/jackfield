@@ -1,0 +1,20 @@
+[Unit]
+Description=Jackfield: identifies whatever is plugged into the Ethernet port
+Before=NetworkManager.service
+
+[Service]
+ExecStart=/usr/bin/python3 -m jackfield_agent run --port @PORT@ --group @GROUP@
+WorkingDirectory=/opt/jackfield
+StateDirectory=jackfield
+RuntimeDirectory=jackfield
+Restart=always
+RestartSec=3
+# Root only for the network: a private namespace, raw frames and DHCP.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE CAP_SYS_ADMIN CAP_CHOWN CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+MemoryMax=200M
+CPUWeight=50
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
