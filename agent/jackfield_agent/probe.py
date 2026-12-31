@@ -2,7 +2,6 @@
 import asyncio
 import contextlib
 import re
-import socket
 import ssl
 
 from . import packets as pk
@@ -15,24 +14,12 @@ PORTS = {21: "ftp", 22: "ssh", 23: "telnet", 53: "dns", 80: "http", 139: "netbio
          32400: "plex", 62078: "apple device"}
 HTTP_PORTS = {80, 1400, 3000, 5000, 8000, 8008, 8080, 8123}
 HTTPS_PORTS = {443, 5001, 8006, 8443, 9443}
-
-
-async def connect(ns, ip, port, scope, timeout=1.2):
-    with ns.inside():
-        s = socket.socket(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM)
-    s.setblocking(False)
-    target = (ip, port, 0, scope) if ":" in ip else (ip, port)
-    try:
-        await asyncio.wait_for(asyncio.get_running_loop().sock_connect(s, target), timeout)
-        return s
-    except BaseException:
-        s.close()
-        raise
+TIMEOUT = 1.2       # for a connection
 
 
 async def exchange(ns, ip, port, scope, send=b"", tls=False, limit=16384, timeout=2.5):
     """Returns (received bytes, certificate or None)."""
-    s = await connect(ns, ip, port, scope)
+    s = await ns.connect(ip, port, scope, TIMEOUT)
     context = None
     if tls:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -42,21 +29,24 @@ async def exchange(ns, ip, port, scope, send=b"", tls=False, limit=16384, timeou
             context.set_ciphers("ALL:@SECLEVEL=0")
     writer = None
     data, cert = b"", None
+
+    async def talk():
+        nonlocal writer, data, cert
+        reader, writer = await asyncio.open_connection(sock=s, ssl=context, server_hostname="" if tls else None)
+        if tls:
+            cert = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
+        if send:
+            writer.write(send)
+            await writer.drain()
+        while len(data) < limit:
+            part = await reader.read(4096)
+            if not part:
+                break
+            data += part
+            if not send:
+                break
     try:
-        async with asyncio.timeout(timeout):
-            reader, writer = await asyncio.open_connection(sock=s, ssl=context, server_hostname="" if tls else None)
-            if tls:
-                cert = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
-            if send:
-                writer.write(send)
-                await writer.drain()
-            while len(data) < limit:
-                part = await reader.read(4096)
-                if not part:
-                    break
-                data += part
-                if not send:
-                    break
+        await asyncio.wait_for(talk(), timeout)
     except (OSError, asyncio.TimeoutError, ssl.SSLError):
         pass
     finally:
@@ -90,30 +80,10 @@ async def http(ns, ip, port, scope, path="/", tls=False):
     return out, body
 
 
-async def udp_ask(ns, ip, port, payload, scope=0, wait=1.0, source_ip=None):
-    """Send one datagram and collect the answers of that device."""
-    loop, answers = asyncio.get_running_loop(), []
-    with ns.inside():
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.setblocking(False)
-    try:
-        if source_ip:
-            s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(source_ip))
-        s.sendto(payload, (ip, port))
-        async with asyncio.timeout(wait):
-            while len(answers) < 20:
-                answers.append(await loop.sock_recvfrom(s, 4096))
-    except (OSError, asyncio.TimeoutError):
-        pass
-    finally:
-        s.close()
-    return answers
-
-
 async def ports(ns, ip, scope):
     async def one(port):
         try:
-            (await connect(ns, ip, port, scope)).close()
+            (await ns.connect(ip, port, scope, TIMEOUT)).close()
             return port
         except (OSError, asyncio.TimeoutError):
             return None
@@ -122,7 +92,7 @@ async def ports(ns, ip, scope):
 
 async def upnp(ns, ip, our_ip, session, mac):
     ask = b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n"
-    answers = await udp_ask(ns, "239.255.255.250", 1900, ask, wait=1.8, source_ip=our_ip)
+    answers = await ns.ask("239.255.255.250", 1900, ask, 1.8, our_ip)
     seen = set()
     for data, peer in answers:
         m = re.search(rb"^location:\s*http://([\d.]+):(\d+)(/\S*)", data, re.I | re.M)
@@ -147,7 +117,7 @@ async def upnp(ns, ip, our_ip, session, mac):
 async def device(ns, session, mac, ip, our_ip, scope, publish):
     """Ask the device at the other end about itself; publish after each group of answers."""
     async def names():
-        for data, peer in await udp_ask(ns, ip, 137, pk.nbstat_query()):
+        for data, peer in await ns.ask(ip, 137, pk.nbstat_query(), 1.0):
             if peer[0] == ip and (found := pk.parse_nbstat(data)):
                 session.add_name(mac, found[0], "netbios")
 

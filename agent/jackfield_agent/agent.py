@@ -1,4 +1,4 @@
-"""The Pi side: waits for a cable, identifies what is on it, keeps the findings for the control center."""
+"""The probe, on a Raspberry Pi or on the Mac itself: waits for a cable, identifies what is on it, keeps the findings for the control center."""
 import argparse
 import asyncio
 import contextlib
@@ -17,9 +17,14 @@ import time
 import uuid
 from ipaddress import IPv4Address, IPv4Interface
 
-from . import __version__, netif, probe
+from . import __version__, probe
 from . import packets as pk
 from .session import Session
+
+if sys.platform == "darwin":
+    from . import mac as system
+else:
+    from . import netif as system
 
 log = logging.getLogger("jackfield")
 SOCKET = "/run/jackfield/agent.sock"
@@ -95,9 +100,10 @@ class Journal:
 class Agent:
     def __init__(self, port, journal, vendors, exclude_uplink=True):
         self.port, self.journal, self.vendors = port, journal, vendors
-        self.ns = netif.Namespace()
+        self.ns = system.Namespace()
         self.session = self.sock = self.mac = None
         self.session_id, self.index = None, 0
+        self.ready = asyncio.Event()        # the port is ours
         self.tasks, self.present = set(), False
         self.use_uplink = exclude_uplink
         self.uplink, self.speed = json.loads(journal.get_meta("uplink") or "{}"), None
@@ -110,31 +116,31 @@ class Agent:
         while not self.ns.adopt(self.port):
             log.info("waiting for port %s", self.port)
             await asyncio.sleep(2)
+        monitor = self.ns.link_monitor(self.port)
+        self.sock = self.ns.open(self.port)
         with self.ns.inside():
-            monitor = netif.link_monitor()
-            self.sock = netif.raw_socket(self.port)
-            sink = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)  # keeps the kernel from refusing port 67
-            sink.bind(("0.0.0.0", 67))
-            state = netif.links()[self.port]
+            sink = system.hold_dhcp_port()
+            state = system.links()[self.port]
         self.sink, self.mac, self.index = sink, state["mac"], state["index"]
         self.present = True
+        self.ready.set()
         self.journal.add("agent_start", None, version=__version__, port=self.port)
         loop = asyncio.get_running_loop()
         loop.add_reader(self.sock, self.on_frames)
         loop.add_reader(monitor, self.on_link, monitor)
         self.spawn(self.watch_uplink(), session=False)
-        self.learn_uplink(netif.uplink_facts(self.port) if self.use_uplink else {})
+        self.learn_uplink(system.uplink_facts(self.port) if self.use_uplink else {})
         if state["carrier"]:
             self.link_up()
         log.info("ready on %s (%s), cable %s", self.port, self.mac, "in" if state["carrier"] else "out")
         while self.present:
             await asyncio.sleep(1)
-        raise SystemExit(f"port {self.port} disappeared")
+        raise SystemExit("The Ethernet port is gone. The adapter may have been unplugged.")
 
     async def watch_uplink(self):
         while True:
             if self.use_uplink:
-                facts = await asyncio.to_thread(netif.uplink_facts, self.port)
+                facts = await asyncio.to_thread(system.uplink_facts, self.port)
                 self.learn_uplink(facts)
             await asyncio.sleep(20 if self.uplink.get("gateway_mac") else 2)
 
@@ -150,9 +156,9 @@ class Agent:
 
     def on_link(self, monitor):
         with self.ns.inside():
-            states = netif.read_monitor(monitor)
+            states = system.read_monitor(monitor)
             for state in states:
-                info = (netif.links() if state is None else state).get(self.port)
+                info = (system.links() if state is None else state).get(self.port)
                 if info is None:
                     continue
                 if info["removed"]:
@@ -182,7 +188,7 @@ class Agent:
     def link_up(self):
         self.reset_link_state()
         with self.ns.inside(), contextlib.suppress(OSError):
-            self.speed = netif.speed(self.port)
+            self.speed = system.speed(self.port)
         self.session_id = uuid.uuid4().hex
         self.session = Session(self.mac, time.monotonic(), self.uplink)
         self.journal.add("link_up", self.session_id, speed=self.speed)
@@ -244,6 +250,7 @@ class Agent:
                 break
             if not self.session:
                 continue
+            self.ns.feed(frame)
             eth = self.session.feed(frame, time.monotonic())
             if self.session.main_lan:
                 self.stop_probing()
@@ -454,7 +461,7 @@ async def relay(agent, reader, writer, ip, port):
         trouble = "closed" if agent.our_ip else "address"
         if agent.our_ip:
             with contextlib.suppress(OSError, asyncio.TimeoutError):
-                sock = await probe.connect(agent.ns, ip, port, 0, 4)
+                sock = await agent.ns.connect(ip, port, 0, 4)
     writer.write(json.dumps({"mac": agent.mac} if sock else {"error": trouble}).encode() + b"\n")
     await writer.drain()
     if not sock:
@@ -521,34 +528,39 @@ async def serve_clients(agent, path, group):
     server = await asyncio.start_unix_server(client, path)
     if group:
         os.chown(path, 0, grp.getgrnam(group).gr_gid)
-    os.chmod(path, 0o660)
+    os.chmod(path, 0o660 if group else 0o600)
     return server
 
 
 def stream(path, since, epoch):
     """Run over SSH by the control center: joins its terminal to the agent's socket."""
     async def main():
-        loop = asyncio.get_running_loop()
-        reader, writer = await asyncio.open_unix_connection(path, limit=1 << 24)
-        writer.write(json.dumps({"since": since, "epoch": epoch}).encode() + b"\n")
-
-        async def up():
-            stdin = asyncio.StreamReader()
-            await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(stdin), sys.stdin)
-            while line := await stdin.readline():
-                writer.write(line)
-
-        async def down():
-            while line := await reader.readline():
-                sys.stdout.buffer.write(line)
-                sys.stdout.buffer.flush()
-        await asyncio.wait({asyncio.ensure_future(up()), asyncio.ensure_future(down())},
-                           return_when=asyncio.FIRST_COMPLETED)
+        await pass_on(path, since, epoch)
         os._exit(0)
     try:
         asyncio.run(main())
     except (OSError, KeyboardInterrupt) as e:
         sys.exit(f"cannot reach the agent: {e}")
+
+
+async def pass_on(path, since, epoch):
+    """Until either side closes."""
+    loop = asyncio.get_running_loop()
+    reader, writer = await asyncio.open_unix_connection(path, limit=1 << 24)
+    writer.write(json.dumps({"since": since, "epoch": epoch}).encode() + b"\n")
+
+    async def up():
+        stdin = asyncio.StreamReader()
+        await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(stdin), sys.stdin)
+        while line := await stdin.readline():
+            writer.write(line)
+
+    async def down():
+        while line := await reader.readline():
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+    await asyncio.wait({asyncio.ensure_future(up()), asyncio.ensure_future(down())},
+                       return_when=asyncio.FIRST_COMPLETED)
 
 
 def connect(path, ip, port):
@@ -572,6 +584,44 @@ def connect(path, ip, port):
             sys.exit(f"cannot reach the agent: {e}")
 
 
+async def work(port, state, path, group=None, check_uplink=True, vendors=OUI_FILE, client=None):
+    """The service itself. With a client, it ends when that one does."""
+    os.makedirs(state, exist_ok=True)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    journal = Journal(os.path.join(state, "events.db"))
+    # A session left open by a crash or a power cut is closed now.
+    last = journal.db.execute("SELECT session, type FROM event WHERE session IS NOT NULL ORDER BY seq DESC").fetchone()
+    if last and last[1] != "link_down":
+        journal.add("link_down", last[0], interrupted=True)
+    agent = Agent(port, journal, Vendors(vendors), check_uplink)
+    server = await serve_clients(agent, path, group)
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(sig, agent.stop)
+    if client:
+        async def attend():
+            await agent.ready.wait()
+            await pass_on(path, *client)
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+            agent.stop()
+        attending = asyncio.ensure_future(attend())        # noqa: F841  (kept, so that it is not collected)
+    async with server:
+        await agent.run()
+
+
+def local(a):
+    """Run by the control center on the Mac itself: the service and its only client in one program."""
+    if sys.platform != "darwin":
+        sys.exit("A direct connection works on a Mac only.")
+    os.umask(0o077)
+    try:
+        asyncio.run(work(system.choose(a.port), a.state, a.socket, vendors=a.vendors, client=(a.since, a.epoch)))
+    except system.Unavailable as e:
+        sys.exit(str(e))
+    except KeyboardInterrupt:
+        pass
+
+
 def main():
     parser = argparse.ArgumentParser(prog="jackfield-agent")
     sub = parser.add_subparsers(dest="mode", required=True)
@@ -585,6 +635,13 @@ def main():
     s.add_argument("--since", type=int, default=0)
     s.add_argument("--epoch", default="")
     s.add_argument("--socket", default=SOCKET)
+    m = sub.add_parser("local", help="on a Mac: run and stream in one, until the input closes")
+    m.add_argument("--port", default="", help="such as en5; without it the port with a cable")
+    m.add_argument("--state", required=True)
+    m.add_argument("--socket", required=True)
+    m.add_argument("--vendors", default="")
+    m.add_argument("--since", type=int, default=0)
+    m.add_argument("--epoch", default="")
     c = sub.add_parser("connect")
     c.add_argument("ip")
     c.add_argument("port", type=int)
@@ -594,21 +651,7 @@ def main():
         return stream(a.socket, a.since, a.epoch)
     if a.mode == "connect":
         return connect(a.socket, a.ip, a.port)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-
-    async def go():
-        os.makedirs(a.state, exist_ok=True)
-        os.makedirs(os.path.dirname(a.socket), exist_ok=True)
-        journal = Journal(os.path.join(a.state, "events.db"))
-        # A session left open by a crash or a power cut is closed now.
-        last = journal.db.execute("SELECT session, type FROM event WHERE session IS NOT NULL ORDER BY seq DESC").fetchone()
-        if last and last[1] != "link_down":
-            journal.add("link_down", last[0], interrupted=True)
-        agent = Agent(a.port, journal, Vendors(), not a.no_uplink_check)
-        server = await serve_clients(agent, a.socket, a.group)
-        for sig in (signal.SIGTERM, signal.SIGINT):
-            asyncio.get_running_loop().add_signal_handler(sig, agent.stop)
-        async with server:
-            await agent.run()
-
-    asyncio.run(go())
+    logging.basicConfig(level=logging.INFO if a.mode == "run" else logging.WARNING, format="%(levelname)s %(message)s")
+    if a.mode == "local":
+        return local(a)
+    asyncio.run(work(a.port, a.state, a.socket, a.group, not a.no_uplink_check))

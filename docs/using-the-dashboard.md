@@ -24,10 +24,10 @@ by hand: **This is a port of another device** moves an entry, and **Separate** u
 
 An IP address belongs to a port. A device shows the address of its WAN port when that is known, with the others below it.
 
-- Routers have a WAN and a LAN address. Both are filled in when the Pi finds them. "Dynamic" marks a WAN address that changes, such as that of a 4G router.
+- Routers have a WAN and a LAN address. Both are filled in when the analyzer finds them. "Dynamic" marks a WAN address that changes, such as that of a 4G router.
 - A computer can have several network cards, wired or Wi-Fi. **Add network card** gives each one a label, an IP and a MAC address.
 - Every recorded address can be changed. What you type in stays over later connections, and one click goes back to the recorded one.
-- When the Pi gets an address from a router, it asks the router's network (at most 254 addresses) who is there. Known devices get their address by MAC, and the others are listed in the router's panel. Devices that are off do not answer.
+- When the analyzer gets an address from a router, it asks the router's network (at most 254 addresses) who is there. Known devices get their address by MAC, and the others are listed in the router's panel. Devices that are off do not answer.
 
 ## Switches
 

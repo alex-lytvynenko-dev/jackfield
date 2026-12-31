@@ -1,15 +1,23 @@
-"""Keeps an SSH connection to the Pi and stores what comes through it."""
+"""Keeps the connection to the probe and stores what comes through it. The probe is a Raspberry Pi, reached by SSH, or this Mac
+itself with a cable in its own Ethernet port."""
+import hashlib
 import json
 import os
 import re
 import shlex
 import subprocess
+import sys
+import tempfile
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 PI_HOST = "raspberrypi.local"       # the name a new Raspberry Pi has; Setup changes it
-INSTALL = Path(__file__).parents[2] / "agent" / "install.sh"
+AGENT = Path(__file__).parents[2] / "agent"
+THIS_MAC = "this Mac"               # stands where the SSH host of a Pi would, and cannot be one because of the space
+VENDORS = "https://raw.githubusercontent.com/systemd/systemd/main/hwdb.d/20-OUI.hwdb"    # the register that a Pi has already
+PORT_HELPER = "/var/run/jackfield.sock"
 HOST = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.@:-]{0,200}$")
 
 
@@ -18,11 +26,45 @@ def on_pi(arguments):
     return f"command -v jackfield-agent >/dev/null && exec jackfield-agent {arguments}; exec rpa-agent {arguments}"
 
 
+def probe_of(store):
+    """The SSH host of the Pi, or THIS_MAC."""
+    return THIS_MAC if store.setting("probe", "pi") == "mac" else store.setting("pi_host", PI_HOST)
+
+
+def agent_command(store, arguments, *ssh_options):
+    """What to run, and where, to reach the agent: "stream …" for its events, "connect …" for the device on the cable."""
+    host = probe_of(store)
+    if test := os.environ.get("JACKFIELD_AGENT_COMMAND"):
+        return shlex.split(test) + arguments.split(), None
+    if host == THIS_MAC:
+        data = os.path.dirname(os.path.abspath(store.path))
+        # Not in the data folder: the path of a socket has to be short.
+        sock = os.path.join(tempfile.gettempdir(), f"jackfield-{hashlib.sha256(data.encode()).hexdigest()[:12]}", "agent.sock")
+        verb, *rest = arguments.split()
+        if verb == "stream":
+            verb, port = "local", store.setting("mac_port", "")
+            rest += ["--state", os.path.join(data, "this-mac"), "--vendors", os.path.join(data, "vendors.hwdb"), *(["--port", port] if port else [])]
+        return [sys.executable, "-m", "jackfield_agent", verb, *rest, "--socket", sock], AGENT
+    if not HOST.match(host):
+        raise OSError("The SSH host in Setup is not valid.")
+    return ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", *ssh_options, "-o", "ForwardAgent=no", host, on_pi(arguments)], None
+
+
+def mac_ports():
+    """{device: name} of the Ethernet ports of this Mac."""
+    try:
+        return json.loads(subprocess.run([sys.executable, "-c", "import json; from jackfield_agent import macport; print(json.dumps(macport.ethernet_ports()))"],
+                                         cwd=AGENT, capture_output=True, text=True, timeout=20).stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
 class Link:
     def __init__(self, store, on_findings, on_ended):
         self.store, self.on_findings, self.on_ended = store, on_findings, on_ended
         self.state, self.detail, self.cable = "connecting", "", None
         self.host, self.process, self.restarting = "pi", None, threading.Event()
+        self.paused = False         # "Stop analyzer" for this Mac: until "Start analyzer" or the next start of the program
 
     def start(self):
         threading.Thread(target=self._loop, daemon=True).start()
@@ -48,24 +90,24 @@ class Link:
                 self.state, self.detail, self.cable = state, detail, cable
                 self.store.touch()
 
-    def _argv(self):
-        host = self.host = self.store.setting("pi_host", PI_HOST)
-        cursor = self.store.setting(f"cursor {host}", {"seq": 0, "epoch": ""})   # each Pi has its own
+    def _command(self):
+        self.host = probe_of(self.store)
+        cursor = self.store.setting(f"cursor {self.host}", {"seq": 0, "epoch": ""})   # each probe has its own
         since, epoch = cursor["seq"], cursor["epoch"]
         epoch = epoch if re.fullmatch(r"[0-9a-f]*", epoch) else ""
-        remote = f"stream --since {int(since)} --epoch {epoch or 'none'}"
-        if test := os.environ.get("JACKFIELD_AGENT_COMMAND"):
-            return shlex.split(test) + remote.split()
-        if not HOST.match(host):
-            raise OSError("The SSH host in Setup is not valid.")
-        return ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=5",
-                "-o", "ServerAliveCountMax=3", "-o", "ForwardAgent=no", host, on_pi(remote)]
+        return agent_command(self.store, f"stream --since {int(since)} --epoch {epoch or 'none'}",
+                             "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3")
 
     def _loop(self):
         pause = 1
         while True:
             started, error = time.time(), ""
             self.restarting.clear()
+            here = probe_of(self.store) == THIS_MAC
+            if self.paused and here:
+                self._set("stopped")
+                self.restarting.wait()
+                continue
             try:
                 error = self._session()
             except (OSError, ValueError, KeyError) as e:
@@ -77,16 +119,16 @@ class Link:
             # Signed in to the Pi, but the service there is not running.
             stopped = error.startswith("cannot reach the agent")
             self._set("stopped" if stopped else "offline", error or "The connection closed.")
-            pause = 1 if time.time() - started > 30 else min(pause * 2, 15)
+            pause = 1 if time.time() - started > 30 else min(pause * 2, 3 if here else 15)       # an adapter is noticed soon
             self.restarting.wait(pause)
 
     def _session(self):
         epoch = ""
-        p = self.process = subprocess.Popen(self._argv(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        argv, folder = self._command()
+        p = self.process = subprocess.Popen(argv, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                             stderr=subprocess.PIPE)
-        errors = []
-        reader = threading.Thread(target=lambda: errors.extend(p.stderr.read(4000).decode("utf-8", "replace").split("\n")),
-                                  daemon=True)
+        errors = deque(maxlen=20)       # read to the end, since a full pipe would stop the program at the other end
+        reader = threading.Thread(target=lambda: errors.extend(e[:4000].decode("utf-8", "replace") for e in p.stderr), daemon=True)
         reader.start()
         # A connection that goes silent (Mac slept, Pi lost power) is dropped by this watchdog.
         heard = [time.time()]
@@ -118,7 +160,7 @@ class Link:
             reader.join(1)
         lines = [e.strip() for e in errors if e.strip()]
         text = lines[-1] if lines else ""
-        return explain(text)
+        return text if self.host == THIS_MAC else explain(text)
 
 
 def explain(text):
@@ -146,14 +188,31 @@ def control(host, action):
         raise ValueError(explain(lines[-1]) if lines else f"The Pi could not {action} the service.")
 
 
+AS_ADMIN = """on run argv
+set c to "/bin/sh " & quoted form of (item 1 of argv) & " " & quoted form of (item 2 of argv) & " " & quoted form of (item 3 of argv)
+do shell script c with prompt (item 4 of argv) with administrator privileges without altering line endings
+end run"""
+PROMPTS = {"install": {"en": "Jackfield wants to set up the direct connection, so that it can use the Ethernet port of this Mac.",
+                       "uk": "Jackfield хоче налаштувати пряме під’єднання, щоб користуватися портом Ethernet цього Mac."},
+           "remove": {"en": "Jackfield wants to remove what it needs for the direct connection from this Mac.",
+                      "uk": "Jackfield хоче видалити з цього Mac те, що потрібно для прямого під’єднання."}}
+
+
+def admin_error(line):
+    """The words of a script that macOS ran as administrator, without what osascript puts around them."""
+    if "(-128)" in line:
+        return "The password dialog was cancelled, so nothing was changed."
+    return re.sub(r"^\d+:\d+: execution error: (.*?)( \(-?\d+\))?$", r"\1", line)
+
+
 class Installer:
-    """Puts the agent on a Pi, or removes it, with agent/install.sh."""
+    """Puts the agent on a Pi with agent/install.sh, or prepares this Mac with agent/install-mac.sh. Removes both as well."""
 
     def __init__(self, store, done):
         self.store, self.done, self.job = store, done, None
 
     def start(self, host, remove=False):
-        if not HOST.match(host):
+        if host != THIS_MAC and not HOST.match(host):
             raise ValueError("The SSH host is not valid.")
         with self.store.lock:
             if self.job and self.job["running"]:
@@ -163,16 +222,23 @@ class Installer:
         threading.Thread(target=self._run, args=(host, remove), daemon=True).start()
 
     def _run(self, host, remove):
-        argv = ["sh", str(INSTALL), host] + (["remove"] if remove else [])
+        here, action = host == THIS_MAC, "remove" if remove else "install"
+        if here:        # macOS asks for the password itself
+            argv = ["osascript", "-e", AS_ADMIN, str(AGENT / "install-mac.sh"), str(os.getuid()), action,
+                    PROMPTS[action].get(self.store.setting("lang", "en"), PROMPTS[action]["en"])]
+        else:
+            argv = ["sh", str(AGENT / "install.sh"), host] + (["remove"] if remove else [])
         ok = False
         try:
             p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            timer = threading.Timer(120, p.kill)
+            timer = threading.Timer(300 if here else 120, p.kill)
             timer.start()
             for line in p.stdout:
-                self._add(explain(line.strip()) if "Permission denied" in line or "Host key" in line else line.strip())
+                self._add(admin_error(line.strip()) if here else explain(line.strip()) if "Permission denied" in line or "Host key" in line else line.strip())
             ok = p.wait() == 0
             timer.cancel()
+            if ok and here and not remove:
+                self._vendors()
         except OSError as e:
             self._add(str(e))
         with self.store.lock:
@@ -180,6 +246,16 @@ class Installer:
             self.store.touch()
         if ok:
             self.done(host, remove)
+
+    def _vendors(self):
+        """macOS has no list of the makers of network devices. Without one everything else works."""
+        file = os.path.join(os.path.dirname(self.store.path), "vendors.hwdb")
+        got = subprocess.run(["/usr/bin/curl", "-fsSL", "--max-time", "60", "-o", file + ".new", VENDORS], capture_output=True)
+        if got.returncode == 0 and os.path.getsize(file + ".new") > 1 << 20:
+            os.replace(file + ".new", file)
+            self._add("The list of vendors was downloaded.")
+        else:
+            self._add("The list of vendors could not be downloaded. Devices are identified without their vendor until you set this up again.")
 
     def _add(self, line):
         with self.store.lock:

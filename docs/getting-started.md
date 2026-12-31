@@ -1,5 +1,21 @@
 # Getting started
 
+Devices are connected either to this Mac or to a Raspberry Pi. Everything else is the same, and you can switch between the two in **Setup** at any time.
+
+## Use this Mac
+
+1. The Mac needs Wi-Fi for its own connection, an Ethernet port or a USB-Ethernet adapter, and Apple's Command Line Tools (`xcode-select --install`).
+2. Start the control center with `./jackfield`. It opens http://localhost:8790.
+3. In **Setup**, choose **this Mac, directly** and press **Set up this Mac**. macOS asks for an administrator password. This is needed once.
+4. Connect a device to the Ethernet port.
+
+**Automatic** takes the port with a cable in it when the analyzer starts. With several adapters, choose one.
+
+While the analyzer runs, macOS does not use that port: its network service is switched off. It is switched on again when you press **Stop analyzer**,
+end the control center or choose a Raspberry Pi. After a crash or a power cut the small service that was set up does it.
+
+The same from the command line: `sudo agent/install-mac.sh`.
+
 ## Prepare the Raspberry Pi
 
 1. Connect the Pi to your network by Wi-Fi. The agent takes over the Ethernet port, so the Pi must be reachable without it. The installer refuses to go on when it is not.
@@ -15,7 +31,7 @@ A name from your `~/.ssh/config` works everywhere an SSH host is asked for. The 
 ./jackfield
 ```
 
-This starts the control center and opens http://localhost:8790. It runs until you press Ctrl+C. In **Setup**, enter the SSH host and
+This starts the control center and opens http://localhost:8790. It runs until you press Ctrl+C. In **Setup**, choose **a Raspberry Pi**, enter the SSH host and
 press **Install or update the agent**. The same from the command line:
 
 ```bash
@@ -33,14 +49,15 @@ The agent goes to `/opt/jackfield` on the Pi and runs as the service `jackfield-
 
 ## The first cable
 
-Plug a device into the Pi's Ethernet port. The card at the top shows the MAC address and vendor at once, and the IP address, name and
-services as they become known. Pull the cable and the analyzer goes idle. If the Mac is off or asleep, the findings wait on the Pi.
+Plug a device into the Ethernet port of the Pi or the Mac. The card at the top shows the MAC address and vendor at once, and the IP address, name and
+services as they become known. Pull the cable and the analyzer goes idle. If the Mac is off or asleep, the findings of a Pi wait there.
 
 Click on the device to give it a name, a room and notes. Then connect its port to the device it is wired to.
 
 ## Start and stop
 
-**Stop analyzer** in the top card stops the service and gives the Ethernet port back to the Pi until **Start analyzer** or the next reboot.
+**Stop analyzer** in the top card stops the service and gives the Ethernet port back to the Pi until **Start analyzer** or the next reboot. On this Mac
+it gives the port back to macOS until **Start analyzer** or the next start of the control center.
 
 ## Several Pis
 
@@ -52,9 +69,11 @@ Install the agent on each one. The dashboard listens to one at a time, the one n
 git pull
 ```
 
-Start the control center again and press **Install or update the agent** in Setup. Saved networks are kept.
+Start the control center again and press **Install or update the agent** in Setup, or **Set up this Mac again**. Saved networks are kept.
 
 ## Remove
 
-Press **Remove it** in Setup, or run `agent/install.sh user@raspberrypi.local remove`. The Ethernet port is back in normal use. The log of
+This Mac: press **Remove it** in Setup, or run `sudo agent/install-mac.sh "$(id -u)" remove`.
+
+A Raspberry Pi: press **Remove it** in Setup, or run `agent/install.sh user@raspberrypi.local remove`. The Ethernet port is back in normal use. The log of
 recent plug-ins stays in `/var/lib/jackfield` on the Pi until you delete it. On the Mac, delete the folder, which also holds your data.

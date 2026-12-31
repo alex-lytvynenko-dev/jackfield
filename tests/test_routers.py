@@ -37,7 +37,7 @@ class Reading(unittest.TestCase):
         self.link = mock.Mock(cable="aa")
         self.r = routers.Routers(self.s, self.link, (0, 0, 0))
         for p in (mock.patch.object(routers, "save_password", self.vault.__setitem__), mock.patch.object(routers, "read_password", self.vault.get),
-                  mock.patch.object(routers, "forget_password", lambda a: self.vault.pop(a, None)), mock.patch.object(routers, "through_pi", self.through)):
+                  mock.patch.object(routers, "forget_password", lambda a: self.vault.pop(a, None)), mock.patch.object(routers, "through_probe", self.through)):
             p.start()
             self.addCleanup(p.stop)
         self.box = self.found(MIKROTIK, "network", ip="10.20.30.49", neighbor={"mac": MIKROTIK, "chassis": MIKROTIK, "port": "bridge1/ether2"})
@@ -47,7 +47,7 @@ class Reading(unittest.TestCase):
         self.s.db.close()
         self.dir.cleanup()
 
-    def through(self, host, ip, work):
+    def through(self, store, ip, work):
         self.assertEqual(ip, "10.20.30.49")
         with socket.create_connection(self.router.server_address) as s:
             return work(s, {"mac": PI})

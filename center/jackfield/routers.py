@@ -5,9 +5,7 @@ the password never reaches the Pi. Nothing but "print" commands is ever sent: th
 import base64
 import ipaddress
 import json
-import os
 import re
-import shlex
 import socket
 import ssl
 import subprocess
@@ -15,7 +13,7 @@ import threading
 import time
 import uuid
 
-from .link import HOST, PI_HOST, explain, on_pi
+from .link import agent_command, explain
 from .ports import MAC, port_number
 
 PORT = 8729
@@ -164,20 +162,17 @@ def forget_password(account):
 # ---------------------------------------------------------------- through the Pi
 
 REFUSALS = {"closed": "The router does not answer on port 8729 (api-ssl). Turn that service on in the router.",
-            "address": "The Pi has no address in the network of this router yet.", "cable": "Plug the Pi into this router first."}
+            "address": "The analyzer has no address in the network of this router yet.", "cable": "Connect the analyzer to this router first."}
 
 
-def through_pi(host, ip, work):
-    """Runs work(socket, about the Pi) on a connection to the router."""
-    remote = f"connect {ip} {PORT}"
-    if test := os.environ.get("JACKFIELD_AGENT_COMMAND"):
-        argv = shlex.split(test) + remote.split()
-    elif HOST.match(host):
-        argv = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ForwardAgent=no", host, on_pi(remote)]
-    else:
-        raise RouterError("The SSH host in Setup is not valid.")
+def through_probe(store, ip, work):
+    """Runs work(socket, about the probe) on a connection to the router."""
+    try:
+        argv, folder = agent_command(store, f"connect {ip} {PORT}")
+    except OSError as e:
+        raise RouterError(str(e)) from None
     ours, theirs = socket.socketpair()
-    p = subprocess.Popen(argv, stdin=theirs, stdout=theirs, stderr=subprocess.PIPE)
+    p = subprocess.Popen(argv, cwd=folder, stdin=theirs, stdout=theirs, stderr=subprocess.PIPE)
     theirs.close()
     try:
         ours.settimeout(20)
@@ -189,7 +184,7 @@ def through_pi(host, ip, work):
             said = p.stderr.read(4000).decode("utf-8", "replace").strip().splitlines()
             if any("invalid choice" in s for s in said):
                 raise Refused("The agent on the Pi is too old for this. Update it in Setup.")
-            raise RouterError(explain(said[-1]) if said else "The Pi closed the connection.")
+            raise RouterError(explain(said[-1]) if said else "The analyzer closed the connection.")
         answer = json.loads(line)
         if answer.get("error"):
             raise RouterError(REFUSALS.get(answer["error"], REFUSALS["closed"]))
@@ -261,12 +256,12 @@ class Routers:
         password = login.get("account") and read_password(login["account"])
         if password is None:
             raise Refused("There is no login for this router in the Keychain. Enter it again.")
-        found = through_pi(self.store.setting("pi_host", PI_HOST), ip, lambda sock, pi: digest(read_lists(sock, login["user"], password), {pi.get("mac")}))
+        found = through_probe(self.store, ip, lambda sock, probe: digest(read_lists(sock, login["user"], password), {probe.get("mac")}))
         self.store.router_lists(device_id, found)
 
     def read(self, device_id):
         if not (ip := self._plugged(device_id)):
-            raise RouterError("Plug the Pi into this router first.")
+            raise RouterError("Connect the analyzer to this router first.")
         try:
             self._read(device_id, ip)
         except RouterError as e:

@@ -4,20 +4,21 @@
 
 # Jackfield
 
-**Plug a cable in, see what is at the other end, and get a map of your network.** A Raspberry Pi identifies whatever you
-connect to its Ethernet port. A dashboard on your Mac shows it at once, keeps it, and draws the map.
+**Plug a cable in, see what is at the other end, and get a map of your network.** A Raspberry Pi, or your Mac
+itself, identifies whatever you connect to its Ethernet port. A dashboard on your Mac shows it at once, keeps it, and draws the map.
 
 ![The map of an invented home network: two internet routers, a main router, switches and the devices behind them](docs/images/map.png)
 
 - **Answers at once.** IP address, MAC address, vendor, host name, link speed and open services appear while you still hold the cable.
 - **Draws the map.** Devices, ports, cables with their colors, WAN and LAN addresses, and routers that stand in for each other. Export it as PDF or SVG.
-- **Never touches your main network.** The Pi reports over Wi-Fi and keeps its Ethernet port apart from everything else. If the cable leads to the Wi-Fi's own network, it stops and forgets what it saw.
+- **With or without a Raspberry Pi.** Carry a Pi to the device, or connect the device to the Mac by cable. Switch between the two in Setup.
+- **Never touches your main network.** The Ethernet port is kept apart from everything else on the Pi or the Mac. If the cable leads to the Wi-Fi's own network, it stops and forgets what it saw.
 - **Optional AI.** It guesses what a device is, gives an opinion about the whole network and answers questions. Use a Claude subscription, an Anthropic API key, or any OpenAI-compatible address such as a model on your own computer.
 - **Your data stays with you.** Everything is saved in one file on the Mac. There is no account and no telemetry.
 - **Nothing to install besides Python.** Both programs use the standard library only.
 - **English and Ukrainian.**
 
-## Try it without a Raspberry Pi
+## Try it without any hardware
 
 ```bash
 git clone https://github.com/alex-lytvynenko-dev/jackfield.git
@@ -30,11 +31,20 @@ The demo opens an invented home network with a simulated Pi. Nothing is saved.
 ## What you need
 
 - A Mac with Python 3.9 or later. The one from Apple's Command Line Tools (`xcode-select --install`) is enough, except for [reading the lists of a MikroTik](docs/mikrotik.md), which needs Python 3.10 or later from [python.org](https://www.python.org/downloads/) or Homebrew.
-- A Raspberry Pi with an Ethernet port and Raspberry Pi OS 12 (Bookworm) or later, connected by **Wi-Fi**. The analyzer takes over the Ethernet port.
-- SSH access to the Pi with a key, and `sudo` without a password.
+- One of these to connect the devices to:
+  - **The Mac itself**, with an Ethernet port or a USB-Ethernet adapter, Wi-Fi for its own connection, and an administrator password once. It needs Apple's Command Line Tools.
+  - **A Raspberry Pi** with an Ethernet port and Raspberry Pi OS 12 (Bookworm) or later, connected by **Wi-Fi**, with SSH access by key and `sudo` without a password.
 - Chrome, Edge or Brave for "Save as PDF" only.
 
 ## Install
+
+With the Mac itself:
+
+1. Start the control center with `./jackfield`. It opens http://localhost:8790.
+2. In **Setup**, choose **this Mac, directly** and press **Set up this Mac**.
+3. Connect a device to the Mac's Ethernet port.
+
+With a Raspberry Pi:
 
 1. Check that `ssh user@raspberrypi.local` signs in without asking for a password.
 2. Start the control center with `./jackfield`. It opens http://localhost:8790.
@@ -47,12 +57,12 @@ The demo opens an invented home network with a simulated Pi. Nothing is saved.
 
 | Document | Contents |
 |---|---|
-| [Getting started](docs/getting-started.md) | Install, first cable, update, remove, several Pis |
+| [Getting started](docs/getting-started.md) | This Mac or a Pi: install, first cable, update, remove |
 | [Using the dashboard](docs/using-the-dashboard.md) | Networks, devices, ports, addresses, switches, uplink groups, map, AI |
 | [How it works](docs/how-it-works.md) | Isolation of the port, identification, address lending, transport, storage |
 | [MikroTik lists](docs/mikrotik.md) | Fill in addresses from the router's DHCP leases, with a read-only user |
 | [Privacy and security](docs/privacy-and-security.md) | What is recorded, what the AI gets, what the agent sends into a cable |
-| [Troubleshooting](docs/troubleshooting.md) | The Pi is offline, no address, the wrong device |
+| [Troubleshooting](docs/troubleshooting.md) | No Ethernet port, the Pi is offline, no address, the wrong device |
 | [Development](docs/development.md) | Code layout, tests, translations |
 | [Changelog](CHANGELOG.md) | What changed |
 

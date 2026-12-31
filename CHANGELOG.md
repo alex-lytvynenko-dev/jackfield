@@ -3,6 +3,12 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may include breaking changes.
 
+## [Unreleased]
+
+### Added
+
+- Direct connection: the Mac itself can take the place of the Raspberry Pi and identify what is connected to its own Ethernet port or USB-Ethernet adapter. Chosen and set up in Setup.
+
 ## [0.1.0] - 2026-12-23
 
 First public release.

@@ -61,7 +61,7 @@ const moreIps = (a) => [...a.more.map(withSide), a.dynamic && ![a, ...a.more].so
 const portIp = (d, p) => p.ip || "";
 const when = (time) => (time ? new Date(time * 1000).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" }) : t("never plugged in"));
 const lasted = (s) => { if (!s.ended) return t("connected"); const n = Math.round(s.ended - s.started); return n < 90 ? t`${n} s` : n < 5400 ? t`${Math.round(n / 60)} min` : t`${num(n / 3600)} h`; };
-const SOURCES = { arp: "seen in use", lldp: "announced", "dhcp server": "runs the network", "dhcp request": "asked for, so its usual address", mdns: "announced", traffic: "seen in use", ipv6: "IPv6, this link only", "leased by Pi": "temporary, from the Pi" };
+const SOURCES = { arp: "seen in use", lldp: "announced", "dhcp server": "runs the network", "dhcp request": "asked for, so its usual address", mdns: "announced", traffic: "seen in use", ipv6: "IPv6, this link only", "leased by Pi": "temporary, from the analyzer" };
 
 // ------------------------------------------------------------ live port
 function jack() {
@@ -81,18 +81,19 @@ function drawPort() {
   const service = (action, label, busy) => h("button", { onclick: act(async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = busy; try { await api("service", { action }); } catch (err) { b.disabled = false; b.textContent = label; throw err; } }) }, label);
   const stop = () => service("stop", t("Stop analyzer"), t("Stopping…"));
   if (link.state === "stopped") {
-    body = [h("h2", {}, t("The analyzer is stopped")), h("p.soft", {}, t("The Pi's Ethernet port is in normal use and nothing is identified. The analyzer also starts again when the Pi reboots.")), service("start", t("Start analyzer"), t("Starting…"))];
+    body = [h("h2", {}, t("The analyzer is stopped")), h("p.soft", {}, link.here ? t("The Ethernet port of this Mac is in normal use and nothing is identified. The analyzer also starts again the next time you start Jackfield.") : t("The Pi's Ethernet port is in normal use and nothing is identified. The analyzer also starts again when the Pi reboots.")), service("start", t("Start analyzer"), t("Starting…"))];
   } else if (link.state === "gone") {
     body = [h("h2", {}, t("The control center on this Mac does not answer")), h("p.soft", {}, t("Your devices and map are saved on this Mac. What you see below is from the last contact and cannot be changed until the control center runs again. Start it with ./jackfield in its folder."))];
   } else if (link.state !== "online") {
-    body = [h("h2", {}, link.state === "connecting" ? t("Connecting to the Pi…") : t("The Pi is not reachable")),
-      h("p.soft", {}, t("Your devices and map are saved on this Mac, so you can go on viewing and editing them. The Pi only identifies new devices. "), link.state === "offline" && h("button.link", { onclick: act(() => api("reconnect", {})) }, t("Try now")))];
+    body = [h("h2", {}, link.state === "connecting" ? t("Connecting to the analyzer…") : link.here ? t("The Ethernet port of this Mac is not available") : t("The Pi is not reachable")),
+      link.here && known(link.detail) && h("p", {}, say(link.detail)),
+      h("p.soft", {}, t("Your devices and map are saved on this Mac, so you can go on viewing and editing them. The analyzer only identifies new devices. "), link.state === "offline" && h("button.link", { onclick: act(() => api("reconnect", {})) }, t("Try now")))];
   } else if (link.cable && !s) {
     body = [h("h2", {}, t("A device is connected")), h("p.soft", {}, t("Its network was deleted. Unplug the cable and plug it in again to identify the device in this network.")), stop()];
   } else if (!s) {
-    body = [h("h2", {}, t("No cable")), h("p.soft", {}, t("Plug the Pi into a device with an Ethernet cable to identify it.")), stop()];
+    body = [h("h2", {}, t("No cable")), h("p.soft", {}, link.here ? t("Connect this Mac to a device with an Ethernet cable to identify it.") : t("Plug the Pi into a device with an Ethernet cable to identify it.")), stop()];
   } else if (s.kind === "main_lan") {
-    body = [h("h2", {}, t("This cable leads to your main LAN")), h("p.soft", {}, t("The Pi reports over that network, so nothing on it is analyzed or saved.")), stop()];
+    body = [h("h2", {}, t("This cable leads to your main LAN")), h("p.soft", {}, link.here ? t("This Mac is on that network already, so nothing on it is analyzed or saved.") : t("The Pi reports over that network, so nothing on it is analyzed or saved.")), stop()];
   } else if (!d) {
     const left = s.started * 1000 + 20000 - Date.now(), silent = left <= 0;
     clearTimeout(silentTimer); if (!silent) silentTimer = setTimeout(drawPort, left + 50);
@@ -111,7 +112,7 @@ function drawPort() {
       onchange: act(async (e) => { typingFor = null; try { await api(`session/${s.id}/port`, { [key]: e.target.value }); } finally { await refresh(); } }) });
     const number = h("input", { id: "portnumber", value: port?.number || "", type: "number", min: 1, placeholder: t("not set"), style: "width:90px", ...portField("number") }), label = h("input", { id: "portlabel", value: port?.label || "", maxlength: 20, placeholder: "WAN…", style: "width:110px", ...portField("label") });
     const lentOnly = lent && (p.ip === lent || p.ip?.startsWith("fe80:")), at = port || d.port_list.find((x) => x.mac === p.mac) || (d.port_list.length === 1 ? d.port_list[0] : null), canSet = at && !at.uplinks, savedIp = at?.ip || (lentOnly ? "" : p.ip) || "";
-    const ipNow = lentOnly ? t`${lent} (lent by the Pi)` : savedIp && canSet ? "" : savedIp || t("none yet");
+    const ipNow = lentOnly ? t`${lent} (lent by the analyzer)` : savedIp && canSet ? "" : savedIp || t("none yet");
     const ip = h("input.mono", { id: "portip", value: savedIp, maxlength: 45, placeholder: t("not known"), style: "width:160px", onfocus: () => (typingFor = s.id), onkeydown: (e) => e.key === "Enter" && e.target.blur(), onblur: () => (typingFor = null),
       onchange: act(async (e) => { typingFor = null; try { await api(`port/${at.id}`, { ip: e.target.value }); } finally { await refresh(); } }) });
     body = [h("div.row", {}, h("h2", {}, nameOf(d)), isGuess(d) && h("span.soft", {}, t`AI guess, ${t(d.guess.confidence)} confidence`), d.guess_state === "working" && h("span.soft", {}, t("AI is thinking…"))),
@@ -130,7 +131,8 @@ function drawPort() {
 const CAUSES = [[/host is down|timed out|no route|unreachable/i, "The Pi does not answer. It may be switched off, still starting, or not on the Wi-Fi."], [/could not resolve/i, "The Mac cannot find the Pi under this name."], [/refused/i, "The Pi is on, but does not accept SSH connections."],
   [/permission denied|host key/i, "The Pi answers, but the SSH sign-in failed."], [/connection closed|closed by|broken pipe|reset/i, "The connection to the Pi was cut."]];
 function drawStatus(link) {
-  const [label, note] = { online: [t("Analyzer running"), t`on ${link.host}`], stopped: [t("Analyzer stopped"), t`on ${link.host}`], connecting: [t("Connecting"), t`to ${link.host}`], gone: [t("Control center stopped")] }[link.state] || [t("Pi offline")];
+  const on = link.here ? t("on this Mac") : t`on ${link.host}`;
+  const [label, note] = { online: [t("Analyzer running"), on], stopped: [t("Analyzer stopped"), on], connecting: [t("Connecting"), link.here ? "" : t`to ${link.host}`], gone: [t("Control center stopped")] }[link.state] || [link.here ? t("No Ethernet port") : t("Pi offline")];
   const off = link.state === "offline" || link.state === "gone", pi = $("#pi"), why = $("#why"), old = pi.querySelector(".pill");
   pi.className = off ? "offline" : link.state;
   if (!old || old.textContent !== label + (note || "") || (old.tagName === "BUTTON") !== off) {
@@ -139,7 +141,7 @@ function drawStatus(link) {
   }
   if (!off) return closeWhy();
   // Some errors come from the Mac's own program and say everything already.
-  const error = link.state === "gone" || known(link.detail) ? "" : link.detail || "", cause = link.state === "gone" ? t("The program on this Mac that saves and shows your devices is not running. Start it with ./jackfield in its folder.") : known(link.detail) ? say(link.detail) : t(CAUSES.find(([r]) => r.test(error))?.[1] || t("The connection to the Pi failed."));
+  const error = link.state === "gone" || known(link.detail) ? "" : link.detail || "", cause = link.state === "gone" ? t("The program on this Mac that saves and shows your devices is not running. Start it with ./jackfield in its folder.") : known(link.detail) ? say(link.detail) : link.here ? t("The analyzer on this Mac ended with an error.") : t(CAUSES.find(([r]) => r.test(error))?.[1] || t("The connection to the Pi failed."));
   if (why.textContent !== cause + error) why.replaceChildren(...[h("p", {}, cause), error && h("p.mono", {}, error)].filter(Boolean));
 }
 function closeWhy() { $("#why").hidden = true; $("#pi .pill")?.setAttribute("aria-expanded", "false"); }
@@ -189,7 +191,7 @@ function drawDevices() {
       h("tbody", {}, list.map((d) => [h("tr.open" + (isFolded(d) ? "" : ".parent"), { onclick: opens(() => show(d.id)) }, h("td", {}, h("div.name", {}, icon(d), h("button.link" + (isGuess(d) ? ".guess" : ""), { style: "color:inherit;text-decoration:none;text-align:left" }, nameOf(d))), d.port_list.length > 4 && h("button.link", { style: "font-size:13px", "aria-expanded": String(!isFolded(d)), onclick: (e) => { e.stopPropagation(); folded.set(d.id, !isFolded(d)); draw(); } }, isFolded(d) ? t`Show ${ports(d.port_list.length)}` : t`Hide ${ports(d.port_list.length)}`), d.uplink_id && h("div", {}, h("small.soft", {}, `${nameOf(groupOf(d))}: ${d.active ? t("active") : t("reserve")}`)), d.guess_state === "working" && h("small.soft", {}, t("AI is thinking…")), state.suggestions[d.id] && h("div", {}, h("button.link", { style: "font-size:13px;text-align:left", onclick: (e) => { e.stopPropagation(); joinForm(d.id); } }, t`Is this a port of ${nameOf(state.devices.find((x) => x.id === state.suggestions[d.id]))}?`))),
         h("td.mono", {}, withSide(d.address) || "–", moreIps(d.address).map((t) => h("div", {}, h("small.soft", {}, t)))), h("td.mono", {}, d.mac || "–"), h("td", {}, d.facts.vendor || "–"), h("td", {}, d.room || "–"), h("td", {}, when(d.last_seen))),
         (isFolded(d) ? [] : [...d.port_list].sort(byNumber)).map((p, n, all) => h("tr.open.port" + (n === all.length - 1 ? ".last" : ""), { onclick: opens(() => portForm(p.id)) }, h("td", {}, h("div", {}, h("button.link", { style: "color:inherit;text-decoration:none;text-align:left" }, portTitle(p)))), h("td.mono", {}, portIp(d, p) || (p.side === "wan" ? h("small.soft", {}, t("not recorded")) : "")), h("td.mono", {}, macOf(d, p) || "–"), h("td", { colspan: 2 }, p.peer_id ? `→ ${peerText(p)}` : h("span.soft", {}, d.uplink_id ? t`in ${nameOf(groupOf(d))}` : isWifi(p) ? t("wireless") : t("not connected"))), h("td", {}, p.last_seen ? when(p.last_seen) : "–")))]))))
-      : h("div.empty", {}, t("Nothing identified yet. Connect the first device to the Pi."))];
+      : h("div.empty", {}, t("Nothing identified yet. Connect the first device to the analyzer."))];
 }
 // Cable colors that can be told apart in the light and the dark theme. The first is the usual one.
 const COLORS = { "": ["#0b6b57", "#54c9a9", "Green"], blue: ["#1f63d0", "#74a7ff", "Blue"], red: ["#c62828", "#ff7a70", "Red"], orange: ["#d96b00", "#ffa24d", "Orange"], yellow: ["#c09a00", "#f0d24a", "Yellow"],
@@ -224,7 +226,7 @@ function addForm(kind) {
     h("label", {}, t("Model"), bind("model", { placeholder: sw ? t("for example TP-Link TL-SG108") : "" })),
     sw && h("label", {}, t("Number of ports"), bind("ports", { type: "number", min: 1, max: 256 })),
     h("label", {}, t("MAC address, if it is on the label"), bind("mac", { placeholder: "50:c7:bf:12:34:56" })),
-    h("p.hint", {}, t("With the MAC address, the Pi recognizes the device when you plug it in later.")),
+    h("p.hint", {}, t("With the MAC address, the analyzer recognizes the device when you plug it in later.")),
     h("label", {}, t("Room"), bind("room")),
     h("label", {}, sw ? t("Its uplink goes to") : t("Connected to"), h("select", { onchange: (e) => (v.parent_id = e.target.value) }, option("", t("not set")), reachable().map((x) => option(x.id, nameOf(x))))),
     h("label", {}, t("Notes for you and the AI"), h("textarea", { rows: 3, oninput: (e) => (v.notes = e.target.value) })),
@@ -303,7 +305,7 @@ function uplinkForm(id) {
   openPanel(heading(nameOf(g)),
     members.map((d) => h("div.ai", {}, h("div.row", {}, icon(d), h("button.link", { onclick: () => show(d.id) }, nameOf(d)), h(d.active ? "strong" : "span.soft", {}, d.active ? t("active") : t("reserve"))),
       h("div.row", { style: "margin-top:10px" }, !d.active && h("button.main", { onclick: send({ active: d.id }) }, t("Make active")), h("button", { onclick: send({ remove: d.id }) }, t("Take out"))))),
-    h("p.hint", {}, t("The Pi cannot notice a switch by itself, so press Make active when you change over.")),
+    h("p.hint", {}, t("The analyzer cannot notice a switch by itself, so press Make active when you change over.")),
     choices.length > 0 && h("label", {}, t("Add a router"), h("select", { onchange: (e) => e.target.value && send({ add: Number(e.target.value) })() }, option("", t("choose…")), choices)),
     h("h3", {}, t("Cables to the rest of the network")), [...g.port_list].sort(byNumber).map((p) => h("p", {}, h("button.link", { onclick: () => portForm(p.id) }, `${portTitle(p)}: ${p.peer_id ? `→ ${peerText(p)}` : t("not connected")}`))),
     h("p.hint", {}, t("One cable stands for the router that is active. If both routers stay plugged in, add a second cable: click on a port of the other device and choose this group and \"Add port\".")),
@@ -350,7 +352,7 @@ function portForm(id) {
   };
   const device = h("select", { onchange: (e) => { v.device = e.target.value; fill(); } }, option("", t("choose a device…"), v.device), list.map((x) => option(x.id, nameOf(x), v.device)));
   openPanel(heading(portTitle(p)), h("p", {}, t("On "), h("button.link", { onclick: () => show(d.id) }, nameOf(d))),
-    macField(d, p, t("MAC address of this port"), again), portIpField(d, p, t("IP address of this port"), again), p.reported && h("p.hint", {}, t`Recorded address ${byRouter(p)}`), p.side === "wan" && !p.ip && !p.uplinks && h("p.hint", {}, t("This port leads towards the internet. Its real IP address is not recorded: the Pi only sees it when the device keeps using it on this cable.")),
+    macField(d, p, t("MAC address of this port"), again), portIpField(d, p, t("IP address of this port"), again), p.reported && h("p.hint", {}, t`Recorded address ${byRouter(p)}`), p.side === "wan" && !p.ip && !p.uplinks && h("p.hint", {}, t("This port leads towards the internet. Its real IP address is not recorded: the analyzer only sees it when the device keeps using it on this cable.")),
     p.uplinks && h("div", {}, h("h3", {}, t("IP address of this port behind each router")), p.uplinks.map((u) => { const r = state.devices.find((x) => x.id === u.id);
       return h("label", {}, `${nameOf(r)} (${u.active ? t("active") : t("reserve")})`, h("input.mono", { value: u.ip, maxlength: 45, placeholder: t("not known"), onchange: act(async (e) => { try { await api(`port/${id}/uplink`, { device: u.id, ip: e.target.value }); } finally { await again(); } }) })); }),
       h("p.hint", {}, t("The dashboard shows the one that belongs to the active router."))),
@@ -371,7 +373,7 @@ function macField(d, p, label, done) {
   const list = `macs${p.id}`, free = state.devices.flatMap((x) => x.router?.entries || []).filter((e) => !hasMac(e.mac));
   const save = act(async (e) => {
     try {
-      if (!recorded || confirm(t`The Pi recorded ${mac} for this port. If you change it, the Pi will not recognize this port by that address anymore. Change it?`)) await api(`port/${p.id}`, { mac: e.target.value });
+      if (!recorded || confirm(t`The analyzer recorded ${mac} for this port. If you change it, the analyzer will not recognize this port by that address anymore. Change it?`)) await api(`port/${p.id}`, { mac: e.target.value });
     } finally { await done(); }
   });
   return h("label", {}, label, h("input.mono", { value: mac, maxlength: 23, list, placeholder: t("not known"), onchange: save }),
@@ -390,7 +392,7 @@ function portGroup(d) {
       h("button.link", { type: "button", onclick: () => portForm(p.id) }, p.peer_id ? `→ ${peerText(p)}` : t("Connect…"))),
     h("div.row", {}, p.first_seen && p.mac && p.mac !== d.mac && h("button", { title: t("This address belongs to a different device"), onclick: job(`port/${p.id}/separate`) }, t("Separate")), d.port_list.length > 1 && h("button", { "aria-label": t`Remove port ${p.number}`, onclick: job(`port/${p.id}/delete`) }, t("Remove")))]);
   return h("details", { open: true }, h("summary", {}, t("Its ports") + (d.port_list.length ? ` (${d.port_list.length})` : "")),
-    h("p.hint", {}, t("Click on a connection to change it. A port you plug the Pi into is added here once, with its MAC address if it has its own.")),
+    h("p.hint", {}, t("Click on a connection to change it. A port you plug the analyzer into is added here once, with its MAC address if it has its own.")),
     rows.length > 0 && h("div.portlist", {}, rows),
     h("form.portlist", { style: "margin-top:10px", onsubmit: act(async (e) => { e.preventDefault(); await api(`device/${d.id}/port`, v); await redraw(); }) },
       h("div", {}, h("input", { "aria-label": t("Number of the new port"), placeholder: String(nextNumber(d)), type: "number", min: 1, oninput: (e) => (v.number = e.target.value) }), h("input", { "aria-label": t("Label of the new port"), placeholder: t("Label"), maxlength: 20, oninput: (e) => (v.label = e.target.value) })), h("input", { "aria-label": t("MAC address of the new port"), placeholder: t("MAC address, if known"), oninput: (e) => (v.mac = e.target.value) }), h("button", {}, t("Add port"))),
@@ -410,7 +412,7 @@ function cardFields(d) {
   const job = (path, body = {}) => act(async () => { try { await api(path, body); } finally { await redraw(); } });
   const cards = [...d.port_list].sort(byNumber), all = [d.address, ...d.address.more].filter((x) => x.ip);
   return h("div", {}, h("h3", {}, t`Network cards (${cards.length})`),
-    h("p.hint", {}, t("Each card has its own IP and MAC address. They are filled in when the Pi finds them. You can change them, and what you enter stays when the device is plugged in again.")),
+    h("p.hint", {}, t("Each card has its own IP and MAC address. They are filled in when the analyzer finds them. You can change them, and what you enter stays when the device is plugged in again.")),
     cards.map((p) => h("div.netcard", {},
       h("div.row", {}, h("strong", {}, t`Card ${p.number}`), h("input", { value: p.label, maxlength: 20, placeholder: "Ethernet, Wi-Fi…", "aria-label": t`Label of card ${p.number}`, onchange: (e) => job(`port/${p.id}`, { label: e.target.value })() }),
         cards.length > 1 && h("button", { "aria-label": t`Remove card ${p.number}`, onclick: (e) => { if (!(p.ip || p.mac || p.peer_id) || confirm(t`Remove card ${p.number} with its addresses and its cable?`)) job(`port/${p.id}/delete`)(e); } }, t("Remove"))),
@@ -424,7 +426,7 @@ function cardFields(d) {
 }
 
 // ------------------------------------------------------------ the address list of a MikroTik
-const HOW = { lease: "DHCP lease", "old lease": "earlier DHCP lease, not connected now", arp: "seen on the network", answered: "answered the Pi" };
+const HOW = { lease: "DHCP lease", "old lease": "earlier DHCP lease, not connected now", arp: "seen on the network", answered: "answered the analyzer" };
 // The network of the router, such as 192.168.88.0/24, to keep its service and the login to that.
 function lanOf(d) {
   const { server, mask } = d.facts.dhcp_server || {}, num = (ip) => ip.split(".").reduce((n, x) => n * 256 + Number(x), 0);
@@ -445,7 +447,7 @@ function routerBox(d) {
   const v = { user: r.user || "jackfield", password: "" };
   const unknown = (r.entries || []).filter((e) => !hasMac(e.mac)), here = state.live?.device?.id === d.id, lan = lanOf(d), limit = lan && ` address=${lan}`;
   return h("details", { open: true }, h("summary", {}, t("Addresses in its network")),
-    h("p.hint", {}, t("When the Pi gets an address from this router, it asks all addresses in the router's network who is there, and fills in the known devices by MAC address. Devices that are switched off do not answer.")),
+    h("p.hint", {}, t("When the analyzer gets an address from this router, it asks all addresses in the router's network who is there, and fills in the known devices by MAC address. Devices that are switched off do not answer.")),
     r.swept && h("p", {}, t`Asked ${r.swept.network}, ${when(r.swept.time)}: ${r.swept.count} devices answered.`),
     r.user && r.error && h("p.bad", {}, say(r.error)),
     r.time && h("p", {}, t`Read from the router ${when(r.time)}.`),
@@ -453,13 +455,13 @@ function routerBox(d) {
       unknown.map((e) => { const guess = likely(d, e, unknown), pick = h("select", { "aria-label": t`Which device is ${e.ip}?` }, option("new", t("A new device"), guess ? null : "new"), others(d).map((x) => option(x.id, nameOf(x), guess?.id)));
         return h("div.lease", {}, h("span.mono", {}, e.ip), " ", h("strong", {}, e.name), h("br"), h("small.soft", {}, [h("span.mono", {}, e.mac), ", ", [e.vendor || (parseInt(e.mac[1], 16) & 2 ? t("random address") : ""), t(HOW[e.how]), e.time && when(e.time), e.port && t`port ${e.port}`].filter(Boolean).join(", ")]),
           h("div.row", {}, pick, h("button", { type: "button", onclick: job("assign", () => ({ mac: e.mac, device: pick.value === "new" ? "new" : Number(pick.value) })) }, t("Save")))); })],
-    h("div.row", {}, h("button", { type: "button", disabled: !here, title: here ? "" : t("Plug the Pi into this router first."), onclick: act(async (e) => { e.currentTarget.disabled = true; await api("again", {}); toast(t("Searching. New devices appear here within 15 seconds.")); }) }, t("Search again")), r.user && h("button", { type: "button", disabled: !here, title: here ? "" : t("Plug the Pi into this router first."), onclick: job("read", undefined, t("Reading…")) }, t("Read now"))),
+    h("div.row", {}, h("button", { type: "button", disabled: !here, title: here ? "" : t("Connect the analyzer to this router first."), onclick: act(async (e) => { e.currentTarget.disabled = true; await api("again", {}); toast(t("Searching. New devices appear here within 15 seconds.")); }) }, t("Search again")), r.user && h("button", { type: "button", disabled: !here, title: here ? "" : t("Connect the analyzer to this router first."), onclick: job("read", undefined, t("Reading…")) }, t("Read now"))),
     h("details", { open: !!(r.user && r.error) }, h("summary", {}, r.user ? t`Login: ${r.user}` : t("With the password of the router (optional)")),
       h("p.hint", {}, t("With a login the dashboard also reads the address list of the router itself, which can include devices that are off. It never changes the router.")),
       h("form", { onsubmit: job("login", () => v) },
         h("label", {}, t("User name in the router"), h("input", { value: v.user, maxlength: 60, autocomplete: "off", oninput: (e) => (v.user = e.target.value) })),
         h("label", {}, t("Password"), h("input", { type: "password", autocomplete: "new-password", placeholder: r.user ? t("saved, leave empty to keep it") : "", oninput: (e) => (v.password = e.target.value) })),
-        h("p.hint", {}, t("The password stays in the Keychain of this Mac. The Pi does not get to see it.")),
+        h("p.hint", {}, t("The password stays in the Keychain of this Mac. The analyzer does not get to see it.")),
         h("div.row", {}, h("button.main", {}, t("Save login")), r.user && h("button", { type: "button", onclick: job("forget") }, t("Forget login")))),
       h("p.hint", {}, t("The router needs a user who may only read, and its encrypted API turned on. In WinBox open New Terminal and enter these lines, with a password of your own:")),
       h("pre", {}, `/user group add name=jackfield policy=read,api\n/user add name=jackfield group=jackfield password="YOUR-PASSWORD"${limit}\n/ip service set api-ssl disabled=no${limit}`)));
@@ -472,7 +474,7 @@ function addressFields(d) {
   const set = (key) => (value) => save(`device/${d.id}`, { [key]: value }), f = d.found;
   const all = [d.address, ...d.address.more, ...f.all].filter((x, n, l) => x.ip && l.findIndex((y) => y.ip === x.ip) === n);
   const first = (text) => all.length > 1 && h("label", {}, t("Address shown first"), h("select", { onchange: (e) => set("main_ip")(e.target.value) }, option("", text, d.main_ip), all.map((x) => option(x.ip, withSide(x), d.main_ip))));
-  const hint = h("p.hint", {}, t("Filled in when the Pi finds it. You can change it, and what you enter stays when the device is plugged in again."));
+  const hint = h("p.hint", {}, t("Filled in when the analyzer finds it. You can change it, and what you enter stays when the device is plugged in again."));
   if (!d.sides) return [ipField(t("IP address"), d.address.ip, f.ip, set("main_ip")), hint, first(t("Automatic"))];
   // Behind an uplink group the address depends on the router that is active, so it is kept for each of them.
   const port = d.port_list.find((p) => p.side === "wan" && p.uplinks), active = port?.uplinks.find((u) => u.active);
@@ -523,11 +525,11 @@ function drawPanel(fresh) {
     !d.cards && portGroup(d),
     (d.router || /mikrotik|routerboard/i.test([f.vendor, f.neighbor?.platform].join())) && routerBox(d),
     !d.cards && !d.first_seen && !f.unmanaged && field(t("MAC address"), "mac", { value: d.mac || "", placeholder: t("from the label, if there is one") }),
-    h("h3", {}, t("What the Pi recorded")),
+    h("h3", {}, t("What the analyzer recorded")),
     d.first_seen && d.mac ? h("dl", {}, line(t("MAC address"), d.mac, true), line(t("Vendor"), f.vendor || (f.random_mac ? t("none, the address is random") : t("unknown"))), line(t("Hostname"), f.hostname),
       Object.entries(f.ips || {}).map(([ip, src], n) => [h("dt", {}, n ? "" : t("IP addresses")), h("dd", {}, h("span.mono", {}, ip), h("small.soft", {}, " " + (t(SOURCES[src] || src))))]),
       line(t("Neighbor data"), f.neighbor), line(t("Switch"), f.switch), line(t("Its network"), f.dhcp_server), line(t("Open ports"), f.open_ports), line(t("Web pages"), f.web), line(t("Banners"), f.banners), line("UPnP", f.upnp), line(t("Services"), f.services), line(t("Details"), f.mdns_details),
-      line(t("DHCP class"), f.dhcp_vendor_class), line(t("DHCP options"), f.dhcp_fingerprint, true), line(t("First seen"), when(d.first_seen)), line(t("Last seen"), when(d.last_seen))) : d.facts.unmanaged ? h("p.soft", {}, [t("Assumed, because several devices answered through one cable. A switch like this has no address, so its brand and model cannot be detected."), f.link && t`Link: ${say(f.link)}.`, t`Last seen: ${when(d.last_seen)}.`].filter(Boolean).join(" ")) : h("p.soft", {}, t("Added by hand, never connected to the Pi.")),
+      line(t("DHCP class"), f.dhcp_vendor_class), line(t("DHCP options"), f.dhcp_fingerprint, true), line(t("First seen"), when(d.first_seen)), line(t("Last seen"), when(d.last_seen))) : d.facts.unmanaged ? h("p.soft", {}, [t("Assumed, because several devices answered through one cable. A switch like this has no address, so its brand and model cannot be detected."), f.link && t`Link: ${say(f.link)}.`, t`Last seen: ${when(d.last_seen)}.`].filter(Boolean).join(" ")) : h("p.soft", {}, t("Added by hand, never connected to the analyzer.")),
     behind.length ? [h("h3", {}, t`Seen behind it (${behind.length})`), behind.map((o) => { const known = state.devices.find((x) => x.mac === o.mac || x.port_list.some((y) => y.mac === o.mac));
       return h("p.row", { style: "margin:7px 0" }, h("span", { style: "flex:1;min-width:0" }, known ? nameOf(known) : o.hostname || o.vendor || t("Unknown"), h("br"), h("small.mono.soft", {}, [o.ip, o.mac].filter(Boolean).join("  "))),
         known ? h("button", { onclick: () => show(known.id) }, t("Open")) : h("button", { onclick: act(async () => { await api(`session/${last.id}/adopt`, { mac: o.mac }); }) }, t("Add to map"))); })] : "",
@@ -627,7 +629,7 @@ function drawMap() {
   svg.style.maxHeight = "none"; svg.style.minHeight = "320px";
   return [h("div.bar", {}, h("h2", {}, t("Map")), h("div.row", {}, h("button", { onclick: () => uplinkForm(state.uplinks[0]?.id) }, state.uplinks.length ? t("Uplink") : t("Add uplink group")), h("button", { onclick: () => addForm("switch") }, t("Add switch")), h("button", { onclick: () => addForm("") }, t("Add device")), state.devices.length > 0 && h("button", { onclick: talkForm }, t("Ask the AI")), state.devices.length > 0 && h("button", { onclick: () => saveFile("network-map.svg", '<?xml version="1.0"?>' + new XMLSerializer().serializeToString(svg), "image/svg+xml") }, t("Save as SVG")), state.devices.length > 0 && h("button", { onclick: savePdf }, t("Save as PDF")),
     )),
-    state.devices.length ? svg : h("div.empty", {}, t("The map fills as you connect devices to the Pi."))];
+    state.devices.length ? svg : h("div.empty", {}, t("The map fills as you connect devices to the analyzer."))];
 }
 function drag(e, svg, g, p, at) {
   if (e.button) return;
@@ -675,12 +677,20 @@ function drawHistory() {
 }
 async function drawSetup() {
   const c = await api("setup"), form = h("form", { id: "setup", onsubmit: act(async (e) => { e.preventDefault(); await api("setup", c); toast("Saved."); draw(); }) });
+  const thisMac = () => [
+    h("label", {}, t("Ethernet port"), h("select", { onchange: (e) => (c.mac_port = e.target.value) }, h("option", { value: "" }, t("Automatic: the one with a cable")), Object.entries({ ...(c.mac_port && { [c.mac_port]: t("not plugged in") }), ...c.mac_ports }).map(([port, name]) => h("option", { value: port, selected: port === c.mac_port }, `${name} (${port})`)))),
+    !Object.keys(c.mac_ports).length && h("p.soft", {}, t("This Mac has no Ethernet port right now. Plug in a USB-Ethernet adapter.")),
+    h("p.soft", {}, t("While the analyzer runs, macOS does not use this port, so the Mac needs Wi-Fi for its own connection. When the analyzer stops, the port is back in normal use.")),
+    h("div.row", {}, h("button", { type: "button", onclick: act(async () => { await api("setup", c); await api("install", { here: true }); }) }, c.mac_ready ? t("Set up this Mac again") : t("Set up this Mac")), c.mac_ready && h("button.danger", { type: "button", onclick: act(async () => { if (confirm(t("Remove the direct connection from this Mac? Saved findings stay."))) await api("install", { here: true, remove: true }); }) }, t("Remove it"))),
+    h("p.soft", {}, t("Needed once. macOS asks for an administrator password, because only an administrator may read an Ethernet port directly. The list of device vendors is downloaded as well."))];
   const render = () => {
     const p = c.providers[c.provider], bind = (o, k) => ({ value: o[k] || "", oninput: (e) => (o[k] = e.target.value) });
     form.replaceChildren(
-      h("fieldset", {}, h("legend", {}, "Raspberry Pi"), h("label", {}, t("SSH host"), h("input", { ...bind(c, "pi_host"), required: true })), h("p.soft", {}, t("A name from your SSH config or user@address. It must sign in with a key, without a password.")),
+      h("fieldset", {}, h("legend", {}, t("Analyzer")), h("label", {}, t("Devices are connected to"), h("select", { id: "probe", onchange: (e) => { c.probe = e.target.value; render(); drawInstall(); } }, [["pi", t("a Raspberry Pi")], ["mac", t("this Mac, directly")]].map(([k, label]) => h("option", { value: k, selected: k === c.probe }, label)))),
+        c.probe === "mac" ? thisMac() : [h("label", {}, t("SSH host"), h("input", { ...bind(c, "pi_host"), required: true })), h("p.soft", {}, t("A name from your SSH config or user@address. It must sign in with a key, without a password.")),
         h("div.row", {}, h("button", { type: "button", onclick: act(() => api("install", { host: c.pi_host })) }, t("Install or update the agent")), h("button.danger", { type: "button", onclick: act(async () => { if (confirm(t`Remove the agent from ${c.pi_host}? Its Ethernet port returns to normal use. Findings saved on this Mac stay.`)) await api("install", { host: c.pi_host, remove: true }); }) }, t("Remove it"))),
-        h("p.soft", {}, t("Works for any Raspberry Pi with Raspberry Pi OS 12 or newer that is on Wi-Fi. The agent takes over its Ethernet port. After installing, the dashboard switches to that Pi.")), h("div", { id: "install" })),
+        h("p.soft", {}, t("Works for any Raspberry Pi with Raspberry Pi OS 12 or newer that is on Wi-Fi. The agent takes over its Ethernet port. After installing, the dashboard switches to that Pi."))],
+        h("div", { id: "install" })),
       h("fieldset", {}, h("legend", {}, t("AI")), h("label", {}, t("Provider"), h("select", { onchange: (e) => { c.provider = e.target.value; render(); } }, Object.entries(c.providers).map(([k, v]) => h("option", { value: k, selected: k === c.provider }, say(v.label))))),
         p.url != null && h("label", {}, t("Address"), h("input", { ...bind(p, "url"), required: true })),
         h("label", {}, t("Model"), h("input", { ...bind(p, "model"), list: "models", required: true })), h("datalist", { id: "models" }, c.provider === "claude" ? ["haiku", "sonnet", "opus"].map((m) => h("option", { value: m })) : []),
@@ -697,7 +707,7 @@ async function drawSetup() {
 function drawInstall() {
   const box = $("#install"), j = state.install;
   if (!box || !j) return;
-  box.replaceChildren(h("p" + (j.ok === false ? ".bad" : ""), { role: "status" }, j.running ? t`Working on ${j.host}…` : j.ok ? t`Done on ${j.host}.` : t`This did not work on ${j.host}.`), h("pre.mono", { style: "white-space:pre-wrap;margin:0" }, j.output.split("\n").map(say).join("\n")));
+  box.replaceChildren(h("p" + (j.ok === false ? ".bad" : ""), { role: "status" }, j.running ? t`Working on ${t(j.host)}…` : j.ok ? t`Done on ${t(j.host)}.` : t`This did not work on ${t(j.host)}.`), h("pre.mono", { style: "white-space:pre-wrap;margin:0" }, j.output.split("\n").map(say).join("\n")));
 }
 
 // ------------------------------------------------------------ loop

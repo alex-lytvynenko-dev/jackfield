@@ -32,12 +32,12 @@ SCHEMA = {
         "reasoning": {"type": "string", "description": "two or three sentences naming the evidence"},
         "question": {"type": "string", "description": "the one question to the owner that would help most, or empty"},
     }}
-SYSTEM = """You identify devices for a map of a home network. A Raspberry Pi was wired straight to one device and \
+SYSTEM = """You identify devices for a map of a home network. An analyzer was wired straight to one device and \
 recorded what the device sent and answered. Say what the device most likely is.
 How to read the data:
 - "vendor" is the registered owner of the MAC address, often the maker of the network chip or of a USB adapter, not of \
 the product. "random_mac" means the address is made up and has no vendor.
-- "ips" gives each address with its source. "leased by Pi" is a temporary address and says nothing about the device. \
+- "ips" gives each address with its source. "leased by Pi" is a temporary address from the analyzer and says nothing about the device. \
 "dhcp request" is the address it used before, normally at home.
 - "network_behind" means several devices were reachable through the cable, so this is likely a switch, router or access point.
 - "dhcp_fingerprint" is the DHCP option 55 list. "initial_ttl" 64 suggests Linux, macOS or embedded, 128 suggests Windows.
@@ -51,7 +51,7 @@ How to read the data:
 - Each cable is in "connected_to" of both its ends. "ref" only tells apart devices of the same name; never show it, say "the laptop Office" instead.
 - An uplink group holds routers that stand in for each other: one is active, the others are in reserve on purpose. \
 The cable of the group is the one of whichever router is active, so the routers themselves show no cable for it. That is normal.
-- A Raspberry Pi identifies what is plugged into it, one device at a time. An empty field therefore means "not recorded", which is a gap in \
+- An analyzer identifies what is plugged into it, one device at a time. An empty field therefore means "not recorded", which is a gap in \
 the map and not a fault in the network. "wan_address_not_recorded" is such a gap. Ports are often listed only once they are used.
 - "type_guessed" marks a type that an AI guessed and the owner has not confirmed.
 Keep apart what the data shows, what you suppose, and what is just not recorded. Do not invent devices, addresses or settings. If the \

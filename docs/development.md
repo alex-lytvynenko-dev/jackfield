@@ -2,8 +2,8 @@
 
 | Folder | Contents |
 |---|---|
-| `agent/` | Runs on the Pi: port and namespace (`netif.py`), frames (`packets.py`), questions (`probe.py`), one plug-in (`session.py`), service (`agent.py`), installer |
-| `center/jackfield/` | Runs on the Mac: web server (`__main__.py`), storage (`store.py`, `ports.py`, `cables.py`, `uplink.py`), SSH (`link.py`), AI (`ai.py`), MikroTik (`routers.py`), PDF (`pdf.py`), demo (`demo.py`) |
+| `agent/` | Runs on the Pi or the Mac: port and namespace on Linux (`netif.py`), port on macOS (`mac.py`, `wire.py`, and `macport.py`, which runs as root), frames (`packets.py`), questions (`probe.py`), one plug-in (`session.py`), service (`agent.py`), installers |
+| `center/jackfield/` | Runs on the Mac: web server (`__main__.py`), storage (`store.py`, `ports.py`, `cables.py`, `uplink.py`), connection to the agent and setting it up (`link.py`), AI (`ai.py`), MikroTik (`routers.py`), PDF (`pdf.py`), demo (`demo.py`) |
 | `center/jackfield/static/` | The dashboard, plain JavaScript modules without a build step. `map.js` works out the picture |
 | `tests/` | Tests and stand-ins |
 
@@ -18,6 +18,8 @@ python3 -m unittest discover tests
 They need neither a Pi nor a network. The map test uses Node.js and the PDF test a Chromium browser; without them these are skipped.
 
 `tests/on_pi.sh user@raspberrypi.local` plays a device, a DHCP client, a router, the main network and a switch on a Pi, in a sandbox without root. It leaves nothing behind.
+
+`sudo python3 tests/mac_net.py` tries the direct connection with real macOS networking and a simulated cable. It touches no real port and leaves nothing behind.
 
 `tests/fake_mikrotik.py` is a stand-in for the router's API.
 

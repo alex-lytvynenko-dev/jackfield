@@ -1,5 +1,6 @@
-"""Linux network plumbing: a private network namespace, link state, the raw socket."""
+"""Linux network plumbing: a private network namespace, link state, the raw socket. mac.py is its counterpart for macOS."""
 import array
+import asyncio
 import contextlib
 import ctypes
 import fcntl
@@ -68,11 +69,55 @@ class Namespace:
             run("ip", "link", "set", ifname, "up")
         return True
 
+    def open(self, ifname):
+        with self.inside():
+            return raw_socket(ifname)
+
+    def link_monitor(self, ifname):
+        with self.inside():
+            return link_monitor()
+
     def set_address(self, ifname, cidr):
         with self.inside():
             run("ip", "-4", "addr", "flush", "dev", ifname)
             if cidr:
                 run("ip", "addr", "add", cidr, "dev", ifname)
+
+    def feed(self, frame):
+        """The kernel sees the frames by itself."""
+
+    async def connect(self, ip, port, scope, timeout):
+        with self.inside():
+            s = socket.socket(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM)
+        s.setblocking(False)
+        target = (ip, port, 0, scope) if ":" in ip else (ip, port)
+        try:
+            await asyncio.wait_for(asyncio.get_running_loop().sock_connect(s, target), timeout)
+            return s
+        except BaseException:
+            s.close()
+            raise
+
+    async def ask(self, ip, port, payload, wait, source_ip=None):
+        """Send one datagram and collect the answers."""
+        loop, answers = asyncio.get_running_loop(), []
+        with self.inside():
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.setblocking(False)
+
+        async def collect():
+            while len(answers) < 20:
+                answers.append(await loop.sock_recvfrom(s, 4096))
+        try:
+            if source_ip:
+                s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(source_ip))
+            s.sendto(payload, (ip, port))
+            await asyncio.wait_for(collect(), wait)
+        except (OSError, asyncio.TimeoutError):
+            pass
+        finally:
+            s.close()
+        return answers
 
 
 def run(*args):
@@ -148,6 +193,13 @@ def raw_socket(ifname):
     index = socket.if_nametoindex(ifname)
     # Promiscuous, because a device may still send to the router it was unplugged from.
     s.setsockopt(SOL_PACKET, PACKET_ADD_MEMBERSHIP, struct.pack("iHH8s", index, PACKET_MR_PROMISC, 0, b""))
+    return s
+
+
+def hold_dhcp_port():
+    """Keeps the kernel from refusing port 67. Open it inside the namespace."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("0.0.0.0", 67))
     return s
 
 

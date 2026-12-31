@@ -539,7 +539,7 @@ class Store(Ports, Cables, Uplinks, Reports):
         """A MAC typed in by hand lets the Pi recognise the device when it is plugged in later."""
         d, mac = self.device(device_id), self._clean_mac(value)
         if d["mac"] and d["first_seen"] and mac != d["mac"]:
-            raise ValueError("The Pi recorded this MAC address, so it cannot be changed.")
+            raise ValueError("The analyzer recorded this MAC address, so it cannot be changed.")
         if mac and self._owner(d["network_id"], mac) not in (None, device_id):
             raise ValueError("Another device in this network has this MAC address.")
         return mac

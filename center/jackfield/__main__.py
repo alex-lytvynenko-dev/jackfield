@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import ai, demo, pdf
-from .link import HOST, PI_HOST, Installer, Link, control
+from .link import HOST, PI_HOST, PORT_HELPER, THIS_MAC, Installer, Link, control, mac_ports, probe_of
 from .routers import Routers, forget_password
 from .store import Store
 
@@ -38,16 +38,19 @@ class App:
         self.routers.notice(device)
 
     def installed(self, host, removed):
-        """The freshly installed Pi becomes the one the dashboard listens to."""
+        """The freshly installed probe becomes the one the dashboard listens to."""
         if not removed:
-            self.store.set_setting("pi_host", host)
+            self.store.set_setting("probe", "mac" if host == THIS_MAC else "pi")
+            if host != THIS_MAC:
+                self.store.set_setting("pi_host", host)
+        self.link.paused = False
         self.link.restart()
 
     def state(self):
         with self.store.lock:
             return {"version": self.store.version, "page": page_version(),
                     "link": {"state": self.link.state, "detail": self.link.detail, "cable": self.link.cable,
-                             "host": self.store.setting("pi_host", PI_HOST)},
+                             "host": probe_of(self.store), "here": probe_of(self.store) == THIS_MAC},
                     "network": self.store.network, "context": self.store.context(self.store.network), "networks": self.store.networks(),
                     "live": self.link.cable and self.store.live(self.link.cable), "devices": [d for d in self.store.devices() if d["type"] != "uplink"], "uplinks": self.store.uplinks(), "suggestions": self.store.suggestions(self.store.network), "sessions": self.store.sessions(), "types": ai.TYPES, "lang": self.store.setting("lang", "en"),
                     "talk": {"messages": self.store.talk(self.store.network), **self.guesser.talk_state(self.store.network)}, "install": self.installer.job}
@@ -60,13 +63,17 @@ class App:
             providers[name] = {"label": base["label"], "model": chosen.get("model", base["model"]),
                                "url": chosen.get("url", base.get("url")),
                                "has_key": bool(ai.read_key(name)) if name != "claude" else None}
-        return {"pi_host": self.store.setting("pi_host", PI_HOST), "provider": saved.get("provider", "claude"),
+        return {"pi_host": self.store.setting("pi_host", PI_HOST), "probe": self.store.setting("probe", "pi"), "mac_port": self.store.setting("mac_port", ""),
+                "mac_ports": {} if self.demo else mac_ports(), "mac_ready": os.path.exists(PORT_HELPER), "provider": saved.get("provider", "claude"),
                 "auto": saved.get("auto", True), "providers": providers}
 
     def save_setup(self, new):
         host = str(new.get("pi_host", "")).strip()
         if not HOST.match(host):
             raise ValueError("The SSH host may hold letters, digits and . _ @ : - only.")
+        probe, port = new.get("probe", "pi"), str(new.get("mac_port") or "")
+        if probe not in ("pi", "mac") or port and not re.fullmatch(r"en\d+", port):
+            raise ValueError("Unknown probe.")
         if new.get("provider") not in ai.PROVIDERS:
             raise ValueError("Unknown provider.")
         saved = {"provider": new["provider"], "auto": bool(new.get("auto"))}
@@ -89,8 +96,11 @@ class App:
             elif given.get("forget_key") or old_url != saved[name]["url"]:
                 ai.delete_key(name)
         self.store.set_setting("ai", saved)
-        if host != self.store.setting("pi_host", PI_HOST):
-            self.store.set_setting("pi_host", host)
+        chosen = {"pi_host": host, "probe": probe, "mac_port": port}
+        before = {"pi_host": PI_HOST, "probe": "pi", "mac_port": ""}
+        if any(self.store.setting(k, before[k]) != v for k, v in chosen.items()):
+            for key, value in chosen.items():
+                self.store.set_setting(key, value)
             self.link.restart()
 
     def models(self):
@@ -204,13 +214,17 @@ class App:
         elif path == "/api/setup":
             self.save_setup(body)
         elif path == "/api/install":
-            self.installer.start(str(body.get("host", "")).strip(), bool(body.get("remove")))
+            self.installer.start(THIS_MAC if body.get("here") else str(body.get("host", "")).strip(), bool(body.get("remove")))
         elif path == "/api/service":
-            control(s.setting("pi_host", PI_HOST), str(body.get("action")))
+            action, host = str(body.get("action")), probe_of(s)
+            if host == THIS_MAC:
+                self.link.paused = action == "stop"
+            else:
+                control(host, action)
             self.link.restart()
         elif path == "/api/again":
             if not self.link.command("again"):
-                raise ValueError("The Pi is not connected.")
+                raise ValueError("The analyzer is not connected.")
         elif path == "/api/reconnect":
             self.link.restart()
         else:

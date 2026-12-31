@@ -1,5 +1,16 @@
 # Troubleshooting
 
+**"No Ethernet port".** This Mac is the analyzer, and the card says what is missing.
+
+| Message | What to do |
+|---|---|
+| No Ethernet port was found | Plug in a USB-Ethernet adapter. It is noticed within a few seconds |
+| Not set up yet | Press **Set up this Mac** in Setup |
+| No other connection than its Ethernet port | Connect the Mac by Wi-Fi first. The analyzer does not take away its only connection |
+
+**The Mac's Ethernet port has no connection although the analyzer is stopped.** Its network service should be on in System Settings, Network. If it is off, switch it on there,
+or press **Set up this Mac again**. The log is `/var/log/jackfield.port.log`.
+
 **"Pi offline".** Click on it to see the reason.
 
 | Reason | What to do |
@@ -14,11 +25,11 @@
 **A device shows a MAC address but no IP address.** It may have a fixed address and send nothing by itself. Restart the device with the
 cable in, or type the address in.
 
-**The card says that this is the main network.** The cable leads to the network the Pi's Wi-Fi is on. The analyzer does not look at that one.
+**The card says that this is the main network.** The cable leads to the network the Wi-Fi of the Pi or the Mac is on. The analyzer does not look at that one.
 
 **The same router appears twice.** It has a MAC address for each port. Open one entry and choose **This is a port of another device**.
 
-**A device behind a router has no address.** It was off when the Pi asked, or it is on another network. Plug the Pi in again while it is on, or see [MikroTik lists](mikrotik.md).
+**A device behind a router has no address.** It was off when the analyzer asked, or it is on another network. Plug the cable in again while it is on, or see [MikroTik lists](mikrotik.md).
 
 **"Save as PDF" finds no browser.** Install Chrome, Edge or Brave, or use **Save as SVG**.
 
