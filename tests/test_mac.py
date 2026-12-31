@@ -269,9 +269,10 @@ class Choice(unittest.TestCase):
         self.s = self.app.store
         self.addCleanup(self.dir.cleanup)
         self.addCleanup(self.s.db.close)
-        p = mock.patch.dict(os.environ)
-        p.start()
-        self.addCleanup(p.stop)
+        for p in (mock.patch.dict(os.environ), mock.patch("jackfield.ai.read_key", return_value=None),      # never the real Keychain
+                  mock.patch("jackfield.ai.save_key"), mock.patch("jackfield.ai.delete_key")):
+            p.start()
+            self.addCleanup(p.stop)
         os.environ.pop("JACKFIELD_AGENT_COMMAND", None)
 
     def setup_with(self, **new):
