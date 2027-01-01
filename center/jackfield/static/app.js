@@ -1,6 +1,7 @@
 import { arrange, path } from "./map.js";
 import { t, say, known, lang, setLang, typeName, devices, ports, num, locale, away } from "./i18n.js";
 import { qr } from "./qr.js";
+import { movable } from "./pan.js";
 // Everything a device sent is shown through text nodes only, never as HTML.
 const $ = (q) => document.querySelector(q);
 const invited = location.hash.match(/^#pair=([\w-]+)$/)?.[1];       // from the QR code on the Mac
@@ -607,10 +608,20 @@ function layout() {
   return { ...arranged, at };
 }
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
-let dragging = false;
+let dragging = false, missed = false, mapView = null, tapped = false;       // missed: something changed during a movement
+const settled = () => { dragging = false; if (missed) draw(); };
+// For buttons anywhere on the page.
+let mapLook = null;
+const zoomIn = () => mapLook?.zoom(1.4), zoomOut = () => mapLook?.zoom(1 / 1.4), wholeMap = () => mapLook?.all();
 function drawMap() {
-  const { at, width, height, line, wires } = layout();
-  const css = `text{font:13px -apple-system,system-ui,sans-serif;fill:light-dark(#17211e,#e6ece9)}.h{font-weight:600}.g{font-weight:400;font-style:italic}.q{font:11px -apple-system,system-ui,sans-serif}.s{font-size:11px;fill:light-dark(#5a6864,#9aa8a3)}.m{font:11px ui-monospace,Menlo,monospace;fill:light-dark(#5a6864,#9aa8a3)}.b{fill:light-dark(#fff,#1c2220);stroke:light-dark(#b9c5c0,#46524e)}.n{cursor:grab}.t .b{stroke:light-dark(#0b6b57,#54c9a9);stroke-width:3}.d{stroke:light-dark(#b9c5c0,#46524e)}.w{fill:none;stroke:light-dark(#0b6b57,#54c9a9);stroke-width:1.6}.k{fill:none;stroke:transparent;stroke-width:12}.c{cursor:pointer}.c:hover .w{stroke-width:3}.o{fill:light-dark(#0b6b57,#54c9a9)}.r text,.r path{opacity:.6}.v{fill:none;stroke:light-dark(#8d9a95,#6d7a75);stroke-width:1.4}.p{cursor:pointer}.p rect{fill:transparent}.p:hover text,.p:focus text{fill:light-dark(#0b6b57,#54c9a9);font-weight:600}.i{fill:none;stroke:light-dark(#0b6b57,#54c9a9);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.live .b{stroke:light-dark(#1d9a4b,#4be07f);stroke-width:2.5}`;
+  const { at, width, height, line, wires } = layout(), byFinger = matchMedia("(pointer: coarse)").matches;
+  let held = null, look = null;
+  // A box is dragged at once with a mouse. A finger has to hold it first, because it also moves the map.
+  const grab = (g, p) => {
+    g.addEventListener("pointerdown", (e) => { tapped = e.pointerType === "touch"; if (tapped) held = { g, p }; else drag(e, $("#map"), g, p, at, look); });
+    g.addEventListener("click", (e) => { if (!tapped) return; const port = Number(e.target.closest("[data-port]")?.dataset.port); port ? portForm(port) : show(p.d.id); });
+    return g; };
+  const css = `text{font:13px -apple-system,system-ui,sans-serif;fill:light-dark(#17211e,#e6ece9)}.h{font-weight:600}.g{font-weight:400;font-style:italic}.q{font:11px -apple-system,system-ui,sans-serif}.s{font-size:11px;fill:light-dark(#5a6864,#9aa8a3)}.m{font:11px ui-monospace,Menlo,monospace;fill:light-dark(#5a6864,#9aa8a3)}.b{fill:light-dark(#fff,#1c2220);stroke:light-dark(#b9c5c0,#46524e)}.n{cursor:grab}.t .b{stroke:light-dark(#0b6b57,#54c9a9);stroke-width:3}.d{stroke:light-dark(#b9c5c0,#46524e)}.w{fill:none;stroke:light-dark(#0b6b57,#54c9a9);stroke-width:1.6}.k{fill:none;stroke:transparent;stroke-width:12}.c{cursor:pointer}.c:hover .w{stroke-width:3}.o{fill:light-dark(#0b6b57,#54c9a9)}.r text,.r path{opacity:.6}.v{fill:none;stroke:light-dark(#8d9a95,#6d7a75);stroke-width:1.4}.p{cursor:pointer}.p rect{fill:transparent}.p:hover text,.p:focus text{fill:light-dark(#0b6b57,#54c9a9);font-weight:600}.i{fill:none;stroke:light-dark(#0b6b57,#54c9a9);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.held .b{stroke:light-dark(#0b6b57,#54c9a9);stroke-width:3}.live .b{stroke:light-dark(#1d9a4b,#4be07f);stroke-width:2.5}`;
   const live = state.sessions.find((s) => s.id === state.link.cable)?.device_id;
   const portRows = (d) => { const top = above(d); return [[...d.port_list].sort(byNumber).slice(0, MAPPED).map((x, n) => h("g.p", { "data-port": x.id, tabindex: 0, role: "button", "aria-label": `${nameOf(d)}, ${portTitle(x)}`, onkeydown: (e) => { if (e.key === "Enter") { e.stopPropagation(); portForm(x.id); } } },
           h("rect", { x: 2, y: top + n * 16, width: wide(d) - 4, height: 16 }), h("text.s", { x: 12, y: top + 12 + n * 16 }, cut(shortPort(x), 9)), h(macOf(d, x) ? "text.m" : "text.s", { x: 72, y: top + 12 + n * 16 }, macOf(d, x) || (x.peer_id ? cut(`→ ${nameOf(portAt(x.peer_id).d)}`, 20) : d.uplink_id ? "" : isWifi(x) ? t("wireless") : t("not connected"))))),
@@ -621,13 +632,13 @@ function drawMap() {
       h("rect.b", { width: w, height: tall(d), rx: 12 }), h("g", { transform: "translate(12 10) scale(.85)" }, h("path.i", { d: ICONS.uplink })), h("text.h", { x: 39, y: 25 }, cut(nameOf(d), Math.floor(w / 9))),
       [...list].sort((a, b) => a.active - b.active).map((m) => h(m.active ? "path.w" : "path.v", { d: `M${PAD + list.indexOf(m) * (W + GX) + W / 2} ${HEAD + tall(m)}V${bus}H${w / 2}V${bus + 12}` })),
       h("path.d", { d: `M10 ${above(d) - 2}H${w - 10}` }), portRows(d));
-    g.addEventListener("pointerdown", (e) => drag(e, null, g, p, at)); return g; };
+    return grab(g, p); };
   const svg = h("svg", { id: "map", viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": t("Network map") }, h("style", {}, css),
     wires.map((w) => { const [a, b] = w.ends.map((e) => portAt(e.port));
       return h("g.c", { onclick: () => portForm(a.p.id) }, h("title", {}, t`${nameOf(a.d)}, port ${shortPort(a.p)} to ${nameOf(b.d)}, port ${shortPort(b.p)}`), h("path.k", { d: path(w.points) }), h("path.w", { d: path(w.points), style: a.p.color ? `stroke:${colorOf(a.p.color)}` : null }),
         w.ends.map((e, n) => [h("circle.o", { cx: e.x, cy: e.y, r: 2.5, style: a.p.color ? `fill:${colorOf(a.p.color)}` : null }),
           !e.plain && h("text.s", { x: e.x + (e.side === "left" ? -14 : 5), y: e.y + (e.side === "bottom" ? 12 : -5) }, [a, b][n].p.number)])); }),
-    line != null && h("text.s", { x: 40, y: line }, t("Not connected on the map yet. Drag a device onto the one it is wired to.")),
+    line != null && h("text.s", { x: 40, y: line }, byFinger ? t("Not connected on the map yet. Hold a device, then drag it onto the one it is wired to.") : t("Not connected on the map yet. Drag a device onto the one it is wired to.")),
     [...at.values()].map((p) => { const d = p.d;
       if (d.members) return drawGroup(p);
       const g = h("g.n" + (d.id === live ? ".live" : "") + (p.inside && !d.active ? ".r" : ""), { transform: `translate(${p.x} ${p.y})`, tabindex: 0, role: "button", "aria-label": nameOf(d), onkeydown: (e) => e.key === "Enter" && show(d.id) },
@@ -637,28 +648,37 @@ function drawMap() {
         h("text.s", { x: 12, y: above(d) - 10 }, cut([typeName(typeOf(d)), p.inside && (d.active ? t("active") : t("reserve")), d.room].filter(Boolean).join(", "), 26)),
         d.port_list.length > 0 && h("path.d", { d: `M10 ${above(d) - 2}H${W - 10}` }),
         portRows(d));
-      g.addEventListener("pointerdown", (e) => drag(e, svg, g, p, at)); return g; }));
-  svg.style.maxHeight = "none"; svg.style.minHeight = "320px";
-  return [h("div.bar", {}, h("h2", {}, t("Map")), h("div.row", {}, h("button", { onclick: () => uplinkForm(state.uplinks[0]?.id) }, state.uplinks.length ? t("Uplink") : t("Add uplink group")), h("button", { onclick: () => addForm("switch") }, t("Add switch")), h("button", { onclick: () => addForm("") }, t("Add device")), state.devices.length > 0 && h("button", { onclick: talkForm }, t("Ask the AI")), state.devices.length > 0 && h("button", { onclick: () => saveFile("network-map.svg", '<?xml version="1.0"?>' + new XMLSerializer().serializeToString(svg), "image/svg+xml") }, t("Save as SVG")), state.devices.length > 0 && h("button", { onclick: savePdf }, t("Save as PDF")),
+      return grab(g, p); }));
+  const whole = () => { const all = svg.cloneNode(true); all.setAttribute("viewBox", `0 0 ${width} ${height}`); return all; };
+  if (mapView?.network !== state.network) mapView = { network: state.network };
+  const first = [...at.values()].sort((a, b) => a.y - b.y)[0];
+  if (first) look = movable(svg, { width, height }, mapView, { x: first.x + wide(first.d) / 2, y: first.y + tall(first.d) / 2 }, {
+    begin: () => { dragging = true; held = null; }, end: settled,
+    hold: (e) => { if (!held || held.p.d.members || held.p.inside || !e.target.closest(".n")) return; navigator.vibrate?.(15); drag(e, svg, held.g, held.p, at, look); } });
+  mapLook = look;
+  const key = (sign, label, go) => h("button", { type: "button", "aria-label": label, title: label, onclick: go }, sign);
+  const picture = h("div.look", {}, svg, h("div.keys", {}, key("+", t("Zoom in"), zoomIn), key("−", t("Zoom out"), zoomOut), h("button", { type: "button", onclick: wholeMap }, t("Whole map"))));
+  return [h("div.bar", {}, h("h2", {}, t("Map")), h("div.row", {}, h("button", { onclick: () => uplinkForm(state.uplinks[0]?.id) }, state.uplinks.length ? t("Uplink") : t("Add uplink group")), h("button", { onclick: () => addForm("switch") }, t("Add switch")), h("button", { onclick: () => addForm("") }, t("Add device")), state.devices.length > 0 && h("button", { onclick: talkForm }, t("Ask the AI")), state.devices.length > 0 && h("button", { onclick: () => saveFile("network-map.svg", '<?xml version="1.0"?>' + new XMLSerializer().serializeToString(whole()), "image/svg+xml") }, t("Save as SVG")), state.devices.length > 0 && h("button", { onclick: savePdf }, t("Save as PDF")),
     )),
-    state.devices.length ? svg : h("div.empty", {}, t("The map fills as you connect devices to the analyzer."))];
+    state.devices.length ? picture : h("div.empty", {}, t("The map fills as you connect devices to the analyzer."))];
 }
-function drag(e, svg, g, p, at) {
+function drag(e, svg, g, p, at, look) {
   if (e.button) return;
   if (p.d.members || p.inside) {       // stays where it is, but can be clicked
     const port = Number(e.target.closest("[data-port]")?.dataset.port);
     return addEventListener("pointerup", () => (port ? portForm(port) : show(p.d.id)), { once: true });
   }
   const point = (ev) => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse()), from = point(e);
-  let moved = false, target = null;
-  dragging = true; svg.append(g); e.preventDefault();
-  const move = (ev) => { const q = point(ev), dx = q.x - from.x, dy = q.y - from.y; if (Math.hypot(dx, dy) > 5) moved = true; if (!moved) return;
+  let moved = false, target = null, last = e;
+  dragging = true; svg.append(g); e.preventDefault(); if (e.pointerType === "touch") g.classList.add("held");
+  const follow = look && setInterval(() => { if (moved) { look.follow(last.clientX, last.clientY); move(last); } }, 30);
+  const move = (ev) => { if (ev.pointerId !== e.pointerId) return; last = ev; const q = point(ev), dx = q.x - from.x, dy = q.y - from.y; if (Math.hypot(dx, dy) > 5) moved = true; if (!moved) return;
     g.setAttribute("transform", `translate(${p.x + dx} ${p.y + dy})`);
     target = [...at.values()].find((t) => t !== p && q.x > t.x && q.x < t.x + wide(t.d) && q.y > t.y && q.y < t.y + tall(t.d));
     svg.querySelectorAll(".n").forEach((n) => n.classList.toggle("t", !!target && n.getAttribute("aria-label") === nameOf(target.d) && n.getAttribute("transform") === `translate(${target.x} ${target.y})`)); };
-  const end = (ev) => { removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); dragging = false;
+  const end = (ev) => { if (ev.pointerId !== e.pointerId) return; clearInterval(follow); removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); dragging = false;
     const port = Number(e.target.closest("[data-port]")?.dataset.port);
-    if (ev.type === "pointerup" && !moved) port ? portForm(port) : show(p.d.id);
+    if (ev.type === "pointerup" && !moved) e.pointerType === "touch" ? 0 : port ? portForm(port) : show(p.d.id);
     else if (ev.type === "pointerup" && target) act(async () => { await api(`device/${p.d.id}`, { parent_id: target.d.id }); await refresh(); const box = boxId(target.d.id), up = state.devices.find((x) => x.id === p.d.id).port_list.map((x) => ({ here: x, at: portAt(x.peer_id) })).find((x) => x.at && boxId(x.at.d.id) === box);
       if (up) toast(t`Port ${up.here.number} is connected to port ${up.at.p.number} of ${nameOf(up.at.d)}. Click on a port to change it.`); })();
     draw(); };
@@ -794,6 +814,7 @@ async function draw() {
   // A fault in one part must never take the devices and the map away.
   const card = `${state.link.state} ${state.link.cable}`, same = card === cardOf; cardOf = card;       // plugging in or out always shows at once
   for (const part of [drawNetwork, () => (same && held("#port")) || drawPort(), () => open && !held("#panel") && drawPanel(), drawTalk, drawInstall, drawShare]) try { part(); } catch (err) { console.error(err); toast(err.message); }
+  missed = dragging;
   if (dragging) return;
   if (away && view === "setup") view = "devices";
   if (view === "setup") { if (!drawnSetup) { drawnSetup = true; $("#view").replaceChildren(...(await drawSetup())); drawInstall(); lookForTailscale(); } return; }

@@ -124,6 +124,8 @@ const UK = {
   "The Ethernet port of this Mac is in normal use and nothing is identified. The analyzer also starts again the next time you start Jackfield.": "Порт Ethernet цього Mac працює у звичайному режимі, пристрої не розпізнаються. Аналізатор запуститься знову також під час наступного запуску Jackfield.",
   "The Ethernet port of this Mac is not available": "Порт Ethernet цього Mac недоступний", "Connect this Mac to a device with an Ethernet cable to identify it.": "З’єднайте цей Mac з пристроєм кабелем Ethernet, щоб його розпізнати.",
   "This Mac is on that network already, so nothing on it is analyzed or saved.": "Цей Mac уже під’єднано до цієї мережі, тому в ній нічого не аналізується і не зберігається.", "The analyzer on this Mac ended with an error.": "Аналізатор на цьому Mac завершився з помилкою.",
+  "Zoom in": "Збільшити", "Zoom out": "Зменшити", "Whole map": "Уся схема",
+  "Not connected on the map yet. Hold a device, then drag it onto the one it is wired to.": "Ще не з’єднано на схемі. Утримуйте пристрій, а тоді перетягніть його на той, до якого він підключений.",
 };
 // What the server says, mostly when something is not possible.
 const SERVER = {

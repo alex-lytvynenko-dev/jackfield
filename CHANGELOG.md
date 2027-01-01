@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Direct connection: the Mac itself can take the place of the Raspberry Pi and identify what is connected to its own Ethernet port or USB-Ethernet adapter. Chosen and set up in Setup.
 - Phones and other computers: they are paired by QR code and use the data on the Mac through Tailscale. Each opens its own network and has its own language. While the Mac sleeps, they show their last copy.
 - The network that receives new plug-ins can be chosen on any device. Opening a network on the Mac still chooses it.
+- The map can be zoomed and moved by finger, trackpad and mouse. On a touch screen, hold a device to drag it.
 - A daily copy of the database in `data/backups`; the last 14 are kept.
 - Networks, devices and ports have permanent IDs in the database, as a basis for the exchange between copies. The old file is kept as `jackfield.db.before-sharing`.
 

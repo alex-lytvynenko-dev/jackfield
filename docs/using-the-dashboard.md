@@ -44,6 +44,9 @@ its time. The WAN port of the next router keeps one address for each router in t
 
 The map runs from the internet down and is drawn by the dashboard itself. Cables never run behind a box and never share a path.
 
+Move the map with one finger, with two fingers on a trackpad, or with the mouse on an empty place. Pinch to zoom, or turn the mouse wheel with Ctrl or ⌘ held.
+**Whole map** shows everything. On a touch screen, hold a device for a moment to drag it onto another one; up close a tap also opens single ports and cables.
+
 - Drag a device onto another to connect their next free ports.
 - Click on a cable to change its connection or its color.
 - **Save as PDF** makes an A4 page with searchable text. It uses Chrome, Edge or Brave. **Save as SVG** needs neither.
