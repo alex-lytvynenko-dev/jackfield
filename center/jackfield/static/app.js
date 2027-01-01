@@ -6,7 +6,7 @@ import { movable } from "./pan.js";
 const $ = (q) => document.querySelector(q);
 const invited = location.hash.match(/^#pair=([\w-]+)$/)?.[1];       // from the QR code on the Mac
 if (invited) history.replaceState(null, "", "#devices");
-let drawnSetup = false, state = null, view = location.hash.slice(1) || "devices", open = null, sort = "seen", room = null, find = "", tab = "about", wanted = null;
+let drawnSetup = false, state = null, view = location.hash.slice(1) || "devices", open = null, sort = "seen", room = null, find = "", tab = "about";
 
 function h(tag, props = {}, ...kids) {
   const [name, ...classes] = tag.split(".");
@@ -39,6 +39,12 @@ let toastTimer;
 function toast(text) {
   $("#toast").textContent = text; $("#toast").hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => ($("#toast").hidden = true), 5000);
+}
+// What was deleted can be taken back for a while.
+function offerUndo(text, word) {
+  toast(text);
+  $("#toast").append(h("button", { type: "button", onclick: act(async () => { $("#toast").hidden = true; await api("undo", { undo: word }); await refresh(); toast(t("It is back.")); }) }, t("Undo")));
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => ($("#toast").hidden = true), 15000);
 }
 const act = (job) => async (e) => { try { await job(e); } catch (err) { toast(err.message); } };
 
@@ -105,7 +111,7 @@ function drawPort() {
   let body, buttons = [], edit = null;
   const unfold = h("button.link.unfold", { "aria-expanded": String(editOpen), onclick: () => { editOpen = !editOpen; drawPort(); } }, t("Port and address"), ui("down"));
   const say2 = (title, ...text) => [h("h2", {}, title), h("p.soft", {}, text)], again = () => h("button", { onclick: act(() => api("reconnect", {})) }, t("Try now"));
-  const first = !away && !link.here && link.state !== "online" && link.state !== "stopped" && link.state !== "gone" && !state.sessions.length && state.networks.every((n) => !n.devices);
+  const unset = notSetUp(link), first = unset && !away && !link.chosen && state.networks.every((n) => !n.devices);
   drawStatus(link); $("#count").textContent = state.devices.length || "";
   if (first) return drawWelcome(link);
   const now = () => h("span.state", {}, t("Connected now"));
@@ -118,6 +124,9 @@ function drawPort() {
     body = say2(t("Your Mac does not answer"), t("It may be asleep or switched off, or Tailscale is not connected on this device. The page comes back by itself."));
   } else if (link.state === "gone") {
     body = say2(t("The control center on this Mac does not answer"), t("Your devices and map are saved on this Mac. What you see below is from the last contact and cannot be changed until the control center runs again. Start it with ./jackfield in its folder."));
+  } else if (unset) {
+    body = say2(t("The analyzer is not set up yet"), link.here ? t("You can already add devices by hand and draw your map. To identify devices, finish setting up the Ethernet port of this Mac.") : t("You can already add devices by hand and draw your map. To identify devices, set up this Mac or a Raspberry Pi."));
+    buttons = [!away && h("button.main", { onclick: () => go("setup") }, t("Set it up"))];
   } else if (link.state !== "online") {
     body = [h("h2", {}, link.state === "connecting" ? t("Connecting to the analyzer…") : link.here ? t("The Ethernet port of this Mac is not available") : t("The Pi is not reachable")),
       link.here && known(link.detail) && h("p", {}, say(link.detail)),
@@ -161,10 +170,11 @@ function drawPort() {
   const target = state.recording !== state.network && state.networks.find((n) => n.id === state.recording);
   box.replaceChildren(...[h("div.now", {}, h("div.socket", {}, jack()), h("div.what", {}, body, target && link.state !== "gone" && h("p.soft", {}, t`New devices are saved in ${target.name}.`, " ", h("button.link", { onclick: act(recordHere) }, t("Save them here instead")))), buttons.some(Boolean) && h("div.do", {}, buttons)), edit && unfold, edit].filter(Boolean));
 }
+const notSetUp = (link) => link.set_up === false && ["offline", "connecting"].includes(link.state);
 const service = (action) => act(async (e) => { const b = e.currentTarget; b.disabled = true; try { await api("service", { action }); } catch (err) { b.disabled = false; throw err; } });
 // Nothing is set up yet: the one question to begin with.
 function drawWelcome(link) {
-  const choose = (probe) => () => { wanted = probe; drawnSetup = false; go("setup"); };
+  const choose = (probe) => act(async () => { await api("probe", { probe }); await refresh(); go("setup"); });
   $("#port").className = "";
   $("#port").replaceChildren(h("div.welcome", {}, h("h2", {}, t("What will you plug your devices into?")), h("p.soft", {}, t("Jackfield identifies whatever is at the other end of an Ethernet cable. Choose where that cable goes. You can change it later in Setup.")),
     h("div.choice", {}, document.documentElement.dataset.system !== "windows" && h("button", { onclick: choose("mac") }, ui("laptop"), h("strong", {}, t("This Mac")), h("span.soft", {}, t("The quickest way. It needs an Ethernet port or a USB-Ethernet adapter, and Wi-Fi for the Mac itself."))),
@@ -176,9 +186,9 @@ const CAUSES = [[/host is down|timed out|no route|unreachable/i, "The Pi does no
   [/permission denied|host key/i, "The Pi answers, but the SSH sign-in failed."], [/connection closed|closed by|broken pipe|reset/i, "The connection to the Pi was cut."]];
 function drawStatus(link) {
   const on = link.here ? t("on this Mac") : t`on ${link.host}`;
-  const [label, note] = { online: [t("Analyzer running"), on], stopped: [t("Analyzer stopped"), on], connecting: [t("Connecting"), link.here ? "" : t`to ${link.host}`], gone: [away ? t("Your Mac does not answer") : t("Control center stopped")] }[link.state] || [link.here ? t("No Ethernet port") : t("Pi offline")];
-  const off = link.state === "offline" || link.state === "gone", pi = $("#pi"), why = $("#why"), key = JSON.stringify([label, note, off, lang]);
-  pi.className = document.body.dataset.link = off ? "offline" : link.state;
+  const [label, note] = notSetUp(link) ? [t("Not set up yet")] : { online: [t("Analyzer running"), on], stopped: [t("Analyzer stopped"), on], connecting: [t("Connecting"), link.here ? "" : t`to ${link.host}`], gone: [away ? t("Your Mac does not answer") : t("Control center stopped")] }[link.state] || [link.here ? t("No Ethernet port") : t("Pi offline")];
+  const unset = notSetUp(link), off = !unset && (link.state === "offline" || link.state === "gone"), pi = $("#pi"), why = $("#why"), key = JSON.stringify([label, note, off, lang]);
+  pi.className = document.body.dataset.link = unset ? "unset" : off ? "offline" : link.state;
   if (pi.dataset.key !== key) {
     pi.dataset.key = key; pi.querySelector(".box")?.remove();
     const text = [h("strong", {}, label), note && h("span", {}, note)].filter(Boolean), power = { online: "stop", stopped: "start" }[link.state], tip = power === "stop" ? t("Stop analyzer") : t("Start analyzer");
@@ -221,7 +231,7 @@ function drawMenu() {
     item(t("Save a copy…"), () => ask(t("Name of the copy"), t`${n.name} copy`, t("Save copy"), `network/${n.id}/copy`)),
     item(t("Save to a file"), act(async () => { const data = await api(`network/${n.id}/export`); saveFile(`${fileName(n.name)}.json`, JSON.stringify(data, null, 1), "application/json"); closeMenu(); })),
     item(t("Open a file…"), () => file.click()), file,
-    item(t("Delete…"), () => menu.replaceChildren(h("form", { onsubmit: act(async (e) => { e.preventDefault(); await leave(() => api(`network/${n.id}/delete`, {})); }) }, h("p", {}, t`Delete ${n.name} with its ${devices(n.devices)}, map and history? This cannot be undone.`), h("div.row", {}, h("button.danger", {}, t("Delete network")), h("button", { type: "button", onclick: drawMenu }, t("Cancel"))))), ".danger"),
+    item(t("Delete…"), () => menu.replaceChildren(h("form", { onsubmit: act(async (e) => { e.preventDefault(); let undo; await leave(async () => { ({ undo } = await api(`network/${n.id}/delete`, {})); }); offerUndo(t`${n.name} was deleted.`, undo); }) }, h("p", {}, t`Delete ${n.name} with its ${devices(n.devices)}, map and history? You can undo it right afterwards.`), h("div.row", {}, h("button.danger", {}, t("Delete network")), h("button", { type: "button", onclick: drawMenu }, t("Cancel"))))), ".danger"),
     h("p.soft", {}, t("Changes are saved as you make them."))].filter(Boolean));
 }
 const narrow = matchMedia("(max-width: 760px), (max-height: 500px) and (pointer: coarse)");       // a phone, upright or turned; the same as in style.css
@@ -390,7 +400,7 @@ function uplinkForm(id) {
     h("p.hint", {}, t("One cable stands for the router that is active. If both routers stay plugged in, add a second cable: click on a port of the other device and choose this group and \"Add port\".")),
     h("label", {}, t("Name of the group"), h("input", { value: g.name, maxlength: 120, onchange: (e) => send({ name: e.target.value })() })),
     h("h3", {}, t("Which router was active")), changeTable(g),
-    h("p", { style: "margin-top:22px" }, h("button.danger", { onclick: act(async () => { if (confirm(t`Remove the group ${nameOf(g)}? The routers stay, and the active one keeps the cables.`)) { await api(`uplink/${id}/delete`, {}); await refresh(); hide(); } }) }, t("Remove the group"))));
+    h("p", { style: "margin-top:22px" }, h("button.danger", { onclick: act(async () => { if (confirm(t`Remove the group ${nameOf(g)}? The routers stay, and the active one keeps the cables.`)) { const name = nameOf(g), { undo } = await api(`uplink/${id}/delete`, {}); await refresh(); hide(); offerUndo(t`${name} was deleted.`, undo); } }) }, t("Remove the group"))));
 }
 
 // Another entry turns out to be a port of a device that is already there.
@@ -573,7 +583,7 @@ function ipField(label, value, found, save) {
 const portIpField = (d, p, label, done) => !d.members && !p.uplinks && ipField(label, p.ip, p.found_ip, (ip) => act(async () => { try { await api(`port/${p.id}`, { ip }); } finally { await done(); } })());
 
 // ------------------------------------------------------------ details panel
-function show(id) { if (state.uplinks.some((g) => g.id === id)) return uplinkForm(id); open = id; drawPanel(true); }
+function show(id) { if (state.uplinks.some((g) => g.id === id)) return uplinkForm(id); if (open !== id) tab = "about"; open = id; drawPanel(true); }
 const marked = () => document.querySelectorAll("[data-device]").forEach((e) => e.setAttribute("aria-selected", String(Number(e.dataset.device) === open)));
 function hide() { open = null; marked(); $("#panel").hidden = true; setTimeout(renew, 300); }
 function drawPanel(fresh) {
@@ -604,7 +614,7 @@ function drawPanel(fresh) {
     h("label", {}, t("Type"), h("select", { onchange: save("type") }, h("option", { value: "" }, d.guess ? t`as guessed (${typeName(d.guess.type)})` : t("not set")), state.types.map((t) => h("option", { value: t, selected: t === d.type }, typeName(t))))),
     h("label", {}, t("Notes for you and the AI"), notes),
     field(t("Room"), "room", { list: "rooms" }), h("datalist", { id: "rooms" }, rooms.map((r) => h("option", { value: r }))),
-    h("p", { style: "margin-top:28px" }, h("button.danger", { onclick: act(async () => { if (confirm(t`Delete ${nameOf(d)} and its notes? This cannot be undone.`)) { await api(`device/${d.id}/delete`, {}); hide(); } }) }, t("Delete device")))),
+    h("p", { style: "margin-top:28px" }, h("button.danger", { onclick: act(async () => { const name = nameOf(d), { undo } = await api(`device/${d.id}/delete`, {}); hide(); await refresh(); offerUndo(t`${name} was deleted.`, undo); }) }, t("Delete device")))),
     sheet("ports",
     d.cards ? cardFields(d) : addressFields(d),
     isSwitch(d) && [field(t("Number of ports"), "ports", { type: "number", min: 1, max: 256, placeholder: f.switch?.ports || f.neighbor?.ports || "", onchange: act(async (e) => { await api(`device/${d.id}`, { ports: e.target.value }); await refresh(); drawPanel(true); }) })],
@@ -780,7 +790,7 @@ function drawHistory() {
     state.uplinks.map((g) => [h("div.bar.next", {}, h("h2", {}, nameOf(g))), changeTable(g)])];
 }
 async function drawSetup() {
-  const c = await api("setup"); if (wanted) { c.probe = wanted; wanted = null; }
+  const c = await api("setup");
   const form = h("form", { id: "setup", onsubmit: act(async (e) => { e.preventDefault(); await api("setup", c); toast("Saved."); draw(); }) });
   const thisMac = () => [
     h("label", {}, t("Ethernet port"), h("select", { onchange: (e) => (c.mac_port = e.target.value) }, h("option", { value: "" }, t("Automatic: the one with a cable")), Object.entries({ ...(c.mac_port && { [c.mac_port]: t("not plugged in") }), ...c.mac_ports }).map(([port, name]) => h("option", { value: port, selected: port === c.mac_port }, `${name} (${port})`)))),
@@ -806,7 +816,16 @@ async function drawSetup() {
         h("p.soft", {}, c.provider === "claude" ? t("Uses your Claude plan's limits through Claude Code. The recorded data of the device goes to Anthropic.") : c.provider === "anthropic" ? t("Billed to your API account. The recorded data of the device goes to Anthropic.") : t("The recorded data of the device goes to the address above."))),
       h("button.main", {}, t("Save")));
   };
-  render(); return [form, h("section", { id: "share" })];
+  render(); return [form, h("section", { id: "share" }), h("section", { id: "copies" })];
+}
+async function drawCopies() {
+  const box = $("#copies"), all = await api("copies");
+  const date = (day) => new Date(`${day}T12:00`).toLocaleDateString(locale(), { dateStyle: "long" }), list = h("div");
+  const fill = (day) => list.replaceChildren(...(all.find((c) => c.day === day)?.networks || []).map((n) => h("div.device", {}, h("div", {}, h("div", {}, n.name), h("small.soft", {}, devices(n.devices))),
+    h("button", { type: "button", onclick: act(async (e) => { const b = e.currentTarget; b.disabled = true; try { await api("copies", { day, network: n.id }); } finally { b.disabled = false; } await refresh(); go("devices"); toast(t("The network was added next to the others and is open now.")); }) }, t("Bring back")))));
+  box?.replaceChildren(h("fieldset", {}, h("legend", {}, t("Daily copies")), h("p.soft", {}, t("Once a day Jackfield keeps a copy of all networks. Bringing one back adds it under its name and the date. Nothing you have now is replaced.")),
+    all.length ? [h("label", {}, t("Copy from"), h("select", { onchange: (e) => fill(e.target.value) }, all.map((c) => h("option", { value: c.day }, date(c.day))))), list] : h("p", {}, t("There is no copy yet."))));
+  if (all.length) fill(all[0].day);
 }
 
 // ------------------------------------------------------------ phones and other computers
@@ -891,7 +910,7 @@ async function draw() {
   missed = dragging;
   if (dragging) return;
   if (away && view === "setup") view = "devices";
-  if (view === "setup") { if (!drawnSetup) { drawnSetup = true; $("#view").replaceChildren(...(await drawSetup())); drawInstall(); lookForTailscale(); } return; }
+  if (view === "setup") { if (!drawnSetup) { drawnSetup = true; $("#view").replaceChildren(...(await drawSetup())); drawInstall(); lookForTailscale(); drawCopies().catch((err) => toast(err.message)); } return; }
   drawnSetup = false;
   if (view === drawnView && held("#view")) return;
   drawnView = view;

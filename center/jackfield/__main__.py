@@ -38,6 +38,12 @@ class App:
         self.routers = Routers(self.store, self.link)
         self.installer = Installer(self.store, self.installed)
         self.sharing = Sharing(self.store, share_port)
+        self.forget(self.store.too_late(everything=True))
+
+    @staticmethod
+    def forget(accounts):
+        for account in accounts:
+            forget_password(account)
 
     def found(self, device):
         self.guesser.settle(device)
@@ -58,14 +64,16 @@ class App:
                 self.store.back_up()
             except Exception as e:      # a full disk must not stop anything else
                 print(f"The daily copy of the database failed: {e}", file=sys.stderr)
-            time.sleep(3600)
+            for _ in range(60):
+                time.sleep(60)
+                self.forget(self.store.too_late())
 
     def state(self, remote=False):
         with self.store.lock:
             return {"share": None if remote else self.sharing.state(), "recording": self.store.recording,
                     "version": self.store.version, "page": page_version(),
                     "link": {"state": self.link.state, "detail": self.link.detail, "cable": self.link.cable,
-                             "host": probe_of(self.store), "here": probe_of(self.store) == THIS_MAC},
+                             "host": probe_of(self.store), "here": probe_of(self.store) == THIS_MAC, "set_up": self.link.set_up(), "chosen": self.store.setting("probe") is not None},
                     "network": self.store.network, "context": self.store.context(self.store.network), "networks": self.store.networks(),
                     "live": self.link.cable and self.store.live(self.link.cable), "devices": [d for d in self.store.devices() if d["type"] != "uplink"], "uplinks": self.store.uplinks(), "suggestions": self.store.suggestions(self.store.network), "sessions": self.store.sessions(), "types": ai.TYPES, "lang": self.store.lang,
                     "talk": {"messages": self.store.talk(self.store.network), **self.guesser.talk_state(self.store.network)}, "install": None if remote else self.installer.job}
@@ -138,9 +146,7 @@ class App:
             device, action = int(m[1]), m[2]
             if action == "/delete":
                 account = s.router(device).get("account")
-                s.delete(device)
-                if account:
-                    forget_password(account)
+                return {"undo": s.undoable(lambda: s.delete(device), [account] if account else [])}
             elif action == "/guess":
                 self.guesser.ask(device)
             else:
@@ -180,7 +186,18 @@ class App:
         elif path == "/api/uplink":
             return {"id": s.new_uplink(body)}
         elif m := re.fullmatch(r"/api/uplink/(\d+)(/delete)?", path):
-            s.delete_uplink(int(m[1])) if m[2] else s.edit_uplink(int(m[1]), body)
+            if m[2]:
+                return {"undo": s.undoable(lambda: s.delete_uplink(int(m[1])))}
+            s.edit_uplink(int(m[1]), body)
+        elif path == "/api/undo":
+            s.undo(str(body.get("undo")))
+        elif path == "/api/copies":
+            return {"id": s.bring_back(str(body.get("day")), int(body.get("network") or 0))}
+        elif path == "/api/probe":      # the answer to the question at the first start
+            if body.get("probe") not in ("pi", "mac") or body["probe"] == "mac" and not system.DIRECT:
+                raise ValueError("Unknown probe.")
+            s.set_setting("probe", body["probe"])
+            self.link.restart()
         elif m := re.fullmatch(r"/api/port/(\d+)/uplink", path):
             s.set_uplink_ip(int(m[1]), int(body.get("device") or 0), body.get("ip"))
         elif m := re.fullmatch(r"/api/session/([0-9a-f]+)/port", path):
@@ -216,10 +233,7 @@ class App:
             elif m[2] == "copy":
                 return {"id": s.copy_network(network, body.get("name", ""))}
             else:
-                accounts = s.router_accounts(network)
-                s.delete_network(network)
-                for account in accounts:
-                    forget_password(account)
+                return {"undo": s.undoable(lambda: s.delete_network(network), s.router_accounts(network))}
         elif m := re.fullmatch(r"/api/network/(\d+)/talk(/clear)?", path):
             self.guesser.forget_talk(int(m[1])) if m[2] else self.guesser.discuss(int(m[1]), body.get("text"))
         elif path == "/api/pdf":
@@ -312,6 +326,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, self.app.store.export_network(int(m[1])))
             if url.path == "/api/setup":
                 return self.reply(200, self.app.setup())
+            if url.path == "/api/copies":
+                return self.reply(200, self.app.store.copies())
             if url.path == "/api/share":
                 return self.reply(200, {"name": "", "missing": ""} if self.app.demo else self.app.sharing.found())
             if url.path == "/api/models":

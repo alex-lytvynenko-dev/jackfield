@@ -46,7 +46,7 @@ const UK = {
   "Hostname": "Ім’я в мережі", "Identified in": "Розпізнано за", "Port number": "Номер порту", "Label": "Мітка", "The device calls it {0}.": "Пристрій називає його {0}.", "New port, added to this device.": "Новий порт, додано до цього пристрою.", "It is a different device": "Це інший пристрій", "Ask again": "Запитати ще раз", "Asking the device again.": "Запитуємо пристрій ще раз.",
   // networks
   "Cancel": "Скасувати", "This is not a saved network file.": "Це не файл збереженої мережі.", "New network…": "Нова мережа…", "Name of the new network": "Назва нової мережі", "Create": "Створити", "Rename…": "Перейменувати…", "New name": "Нова назва", "Rename": "Перейменувати", "Save a copy…": "Зберегти копію…", "Name of the copy": "Назва копії", "{0} copy": "{0} копія", "Save copy": "Зберегти копію",
-  "Save to a file": "Зберегти у файл", "Open a file…": "Відкрити файл…", "Delete…": "Видалити…", "Delete {0} with its {1}, map and history? This cannot be undone.": "Видалити {0} ({1}) разом із картою та історією? Це неможливо скасувати.", "Delete network": "Видалити мережу", "Changes are saved as you make them.": "Зміни зберігаються одразу.",
+  "Save to a file": "Зберегти у файл", "Open a file…": "Відкрити файл…", "Delete…": "Видалити…", "Delete {0} with its {1}, map and history? You can undo it right afterwards.": "Видалити {0} ({1}) разом із картою та історією? Одразу після цього можна скасувати видалення.", "Delete network": "Видалити мережу", "Changes are saved as you make them.": "Зміни зберігаються одразу.",
   // devices
   "Sort by": "Сортування", "Last seen first": "Спочатку останні", "By name": "За назвою", "By room": "За приміщенням", "Devices ({0})": "Пристрої ({0})", "Add switch": "Додати комутатор", "Add device": "Додати пристрій", "Device": "Пристрій", "Room": "Приміщення", "Last seen": "Востаннє", "Show {0}": "Показати {0}", "Hide {0}": "Сховати {0}", "active": "активний", "reserve": "резервний",
   "Is this a port of {0}?": "Це порт пристрою {0}?", "not recorded": "не записано", "in {0}": "у групі {0}", "not connected": "не під’єднано", "Nothing identified yet. Connect the first device to the analyzer.": "Ще нічого не розпізнано. Під’єднайте перший пристрій до аналізатора.", "{0}, port {1}": "{0}, порт {1}", "Port {0}": "Порт {0}", "Close": "Закрити",
@@ -83,7 +83,7 @@ const UK = {
   "Your choice. Empty the field to go back to automatic.": "Ваш вибір. Очистьте поле, щоб повернутися до автоматичного.", "Chosen automatically: the WAN address if it is known, otherwise the LAN address.": "Вибрано автоматично: адреса WAN, якщо вона відома, інакше адреса LAN.", "Also known: {0}.": "Також відомі: {0}.", "from the label, if there is one": "з наклейки, якщо вона є", "What the analyzer recorded": "Що записав аналізатор",
   "none, the address is random": "немає, адреса випадкова", "IP addresses": "IP-адреси", "Neighbor data": "Дані сусіда", "Switch": "Комутатор", "Its network": "Його мережа", "Open ports": "Відкриті порти", "Web pages": "Вебсторінки", "Banners": "Банери", "Services": "Служби", "Details": "Подробиці", "DHCP class": "Клас DHCP", "DHCP options": "Опції DHCP", "First seen": "Уперше",
   "Assumed, because several devices answered through one cable. A switch like this has no address, so its brand and model cannot be detected.": "Припущення, бо через один кабель відповіло кілька пристроїв. Такий комутатор не має адреси, тож його марку й модель визначити неможливо.", "Link: {0}.": "З’єднання: {0}.", "Last seen: {0}.": "Востаннє: {0}.", "Added by hand, never connected to the analyzer.": "Додано вручну, до аналізатора не під’єднувався.",
-  "Seen behind it ({0})": "Помічено за ним ({0})", "Unknown": "Невідомий", "Open": "Відкрити", "Add to map": "Додати на карту", "Delete {0} and its notes? This cannot be undone.": "Видалити {0} разом із нотатками? Це неможливо скасувати.", "Delete device": "Видалити пристрій",
+  "Seen behind it ({0})": "Помічено за ним ({0})", "Unknown": "Невідомий", "Open": "Відкрити", "Add to map": "Додати на карту", "Delete device": "Видалити пристрій",
   "AI guess: {0}": "Припущення ШІ: {0}", "{0} confidence": "впевненість {0}", "It would help to know: ": "Було б корисно знати: ", "No AI guess yet.": "ШІ ще не розглядав цей пристрій.", "Guess again": "Припустити ще раз", "Use this": "Прийняти",
   // map
   "and {0} more": "та ще {0}", "Network map": "Карта мережі", "{0}, port {1} to {2}, port {3}": "{0}, порт {1} – {2}, порт {3}", "Not connected on the map yet. Drag a device onto the one it is wired to.": "Ще не з’єднані на карті. Перетягніть пристрій на той, до якого він під’єднаний.", "Uplink": "Вихід в інтернет", "Add uplink group": "Додати групу виходу в інтернет", "Save as SVG": "Зберегти як SVG", "Save as PDF": "Зберегти як PDF",
@@ -155,9 +155,28 @@ const UK = {
   "Save the map": "Зберегти карту",
   "Uplink group": "Група виходу в інтернет",
   "Search devices, addresses, rooms": "Пошук: пристрій, адреса, приміщення",
+  // taking back, not set up
+  "It is back.": "Повернуто.",
+  "Undo": "Скасувати видалення",
+  "{0} was deleted.": "Видалено: {0}.",
+  "The analyzer is not set up yet": "Аналізатор ще не налаштовано",
+  "Not set up yet": "Ще не налаштовано",
+  "Set it up": "Налаштувати",
+  "You can already add devices by hand and draw your map. To identify devices, finish setting up the Ethernet port of this Mac.": "Ви вже можете додавати пристрої вручну й складати карту. Щоб розпізнавати пристрої, завершіть налаштування порту Ethernet цього Mac.",
+  "You can already add devices by hand and draw your map. To identify devices, set up this Mac or a Raspberry Pi.": "Ви вже можете додавати пристрої вручну й складати карту. Щоб розпізнавати пристрої, налаштуйте цей Mac або Raspberry Pi.",
+  "Daily copies": "Щоденні копії",
+  "Once a day Jackfield keeps a copy of all networks. Bringing one back adds it under its name and the date. Nothing you have now is replaced.": "Раз на день Jackfield зберігає копію всіх мереж. Повернута мережа додається з назвою та датою. Те, що є зараз, не замінюється.",
+  "Copy from": "Копія за",
+  "Bring back": "Повернути",
+  "There is no copy yet.": "Копій ще немає.",
+  "The network was added next to the others and is open now.": "Мережу додано до інших і відкрито.",
 };
 // What the server says, mostly when something is not possible.
 const SERVER = {
+  "It is too late to undo this. Setup can bring a network back from a daily copy.": "Скасувати вже запізно. У налаштуваннях можна повернути мережу зі щоденної копії.",
+  "This cannot be undone, because the device was identified again in the meantime.": "Скасувати не можна, бо пристрій тим часом розпізнано знову.",
+  "The network of this device does not exist anymore.": "Мережі цього пристрою вже немає.",
+  "There is no copy of that day.": "Копії за цей день немає.",
   "Tailscale is not installed on this Mac.": "Tailscale не встановлено на цьому Mac.", "Tailscale is not connected. Open it and sign in.": "Tailscale не під’єднано. Відкрийте його та увійдіть.", "The name of this Mac in Tailscale has changed. Turn sharing off and on again.": "Ім’я цього Mac у Tailscale змінилося. Вимкніть спільний доступ і ввімкніть знову.",
   "Tailscale already shares something else on port 8790 of this Mac.": "Tailscale уже надає доступ до чогось іншого на порту 8790 цього Mac.", "Tailscale needs your permission first. Open the link below, allow it, and turn sharing on again.": "Спершу Tailscale потребує вашого дозволу. Відкрийте посилання нижче, надайте дозвіл і ввімкніть доступ ще раз.",
   "Tailscale could not share the dashboard: {0}": "Tailscale не вдалося надати доступ до панелі: {0}", "Another program uses the port that sharing needs. Close it and start Jackfield again.": "Порт, потрібний для спільного доступу, зайнятий іншою програмою. Закрийте її та запустіть Jackfield знову.",

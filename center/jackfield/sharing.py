@@ -21,7 +21,7 @@ CODE_LASTS, TRIES = 600, 5
 COOKIE = "jackfield"
 # What a paired device may do. Setup, keys, router logins and the analyzer's installation stay on the Mac.
 ALLOWED = {"GET": re.compile(r"/api/(state|wait|network/\d+/export)"),
-           "POST": re.compile(r"/api/((device|port|uplink|session|network)(/.*)?|router/\d+/(read|assign)|pdf|language|service|again|reconnect)")}
+           "POST": re.compile(r"/api/((device|port|uplink|session|network)(/.*)?|router/\d+/(read|assign)|pdf|language|undo|service|again|reconnect)")}
 
 
 class NotPaired(Exception):

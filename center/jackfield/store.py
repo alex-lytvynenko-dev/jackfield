@@ -11,6 +11,7 @@ import uuid
 from .cables import COLORS, Cables
 from .ports import MAC, Ports, settle_addresses, port_side
 from .routers import Reports
+from .undo import Undo
 from .uplink import UPLINK, Uplinks
 
 # A network is a named collection of devices with its map and history. It is not tied to an address range.
@@ -55,14 +56,14 @@ EDITABLE = {"name": 120, "type": 40, "room": 80, "notes": 4000, "model": 120, "p
 ADDRESSES = ("main_ip", "wan_ip", "lan_ip")
 
 
-class Store(Ports, Cables, Uplinks, Reports):
+class Store(Ports, Cables, Uplinks, Reports, Undo):
     def __init__(self, path):
         self.path = path
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock()
         self.changed = threading.Condition(self.lock)
-        self.version, self.changing = 1, False
+        self.version, self.changing, self.bin = 1, False, {}
         self.seat = threading.local()       # who is asking: "mac", the id of a paired device, or nobody for the program itself
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA wal_autocheckpoint=25")      # keeps jackfield.db itself up to date, for whoever copies it

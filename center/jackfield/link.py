@@ -88,6 +88,15 @@ class Link:
                 pass
         return False
 
+    def set_up(self):
+        """Whether there is an analyzer to speak of: one that answered before, or that the owner has named or installed."""
+        host, get = probe_of(self.store), self.store.setting
+        if self.state == "online" or os.environ.get("JACKFIELD_AGENT_COMMAND"):
+            return True
+        if host == THIS_MAC:
+            return os.path.exists(PORT_HELPER)
+        return host != PI_HOST or bool(get("reached")) or bool(get(f"cursor {host}"))
+
     def _set(self, state, detail="", cable=None):
         if (state, detail, cable) != (self.state, self.detail, self.cable):
             with self.store.lock:
@@ -152,6 +161,8 @@ class Link:
                 if event["type"] == "hello":
                     epoch = event["epoch"]
                     self._set("online", f"agent {event['version']}", self.cable)
+                    if self.host != THIS_MAC and not self.store.setting("reached"):
+                        self.store.set_setting("reached", True)
                 elif event["type"] == "alive":
                     self._set("online", self.detail, event["session"] if event["connected"] else None)
                 else:
