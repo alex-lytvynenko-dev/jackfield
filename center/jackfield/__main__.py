@@ -16,12 +16,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import ai, demo, pdf, system
+from . import __version__, ai, demo, pdf, system
 from .link import HOST, PI_HOST, PORT_HELPER, THIS_MAC, Installer, Link, control, mac_ports, probe_of
 from .move import move
 from .routers import Routers, forget_password
 from .sharing import ALLOWED, COOKIE, NotPaired, Sharing
 from .store import Store
+from .updates import Updates
 
 STATIC = Path(__file__).parent / "static"
 
@@ -41,6 +42,7 @@ class App:
         self.routers = Routers(self.store, self.link)
         self.installer = Installer(self.store, self.installed)
         self.sharing = Sharing(self.store, share_port)
+        self.updates = Updates(self.store)
         self.forget(self.store.too_late(everything=True))
 
     @staticmethod
@@ -73,7 +75,7 @@ class App:
 
     def state(self, remote=False):
         with self.store.lock:
-            return {"demo": self.demo, "asked": "auto" in self.store.setting("ai", {}), "share": None if remote else self.sharing.state(), "recording": self.store.recording,
+            return {"demo": self.demo, "update": None if remote or self.demo else self.updates.newer(), "asked": "auto" in self.store.setting("ai", {}), "share": None if remote else self.sharing.state(), "recording": self.store.recording,
                     "version": self.store.version, "page": page_version(),
                     "link": {"state": self.link.state, "detail": self.link.detail, "cable": self.link.cable,
                              "host": probe_of(self.store), "here": probe_of(self.store) == THIS_MAC, "set_up": self.link.set_up(), "chosen": self.store.setting("probe") is not None},
@@ -91,7 +93,7 @@ class App:
                                "has_key": bool(ai.read_key(name)) if name != "claude" else None}
         return {"pi_host": self.store.setting("pi_host", PI_HOST), "direct": system.DIRECT, "probe": self.store.setting("probe", "pi") if system.DIRECT else "pi", "mac_port": self.store.setting("mac_port", ""),
                 "mac_ports": {} if self.demo else mac_ports(), "mac_ready": os.path.exists(PORT_HELPER), "provider": saved.get("provider", "claude"),
-                "auto": saved.get("auto", False), "providers": providers, **self.places()}
+                "auto": saved.get("auto", False), "updates": self.updates.wanted(), "version": __version__, "providers": providers, **self.places()}
 
     def places(self):
         """Where the data is, and the copy that stayed with the program when it was moved."""
@@ -127,6 +129,7 @@ class App:
             elif given.get("forget_key") or old_url != saved[name]["url"]:
                 ai.delete_key(name)
         self.store.set_setting("ai", saved)
+        self.store.set_setting("updates", bool(new.get("updates", True)))
         chosen = {"pi_host": host, "probe": probe, "mac_port": port}
         before = {"pi_host": PI_HOST, "probe": "pi", "mac_port": ""}
         if any(self.store.setting(k, before[k]) != v for k, v in chosen.items()):
@@ -159,7 +162,7 @@ class App:
             device, action = int(m[1]), m[2]
             if action == "/delete":
                 account = s.router(device).get("account")
-                return {"undo": s.undoable(lambda: s.delete(device), [account] if account else [])}
+                return {"undo": s.undoable(lambda: s.delete(device), [account] if account else [], s.called([device]))}
             elif action == "/guess":
                 self.guesser.ask(device)
             else:
@@ -200,7 +203,7 @@ class App:
             return {"id": s.new_uplink(body)}
         elif m := re.fullmatch(r"/api/uplink/(\d+)(/delete)?", path):
             if m[2]:
-                return {"undo": s.undoable(lambda: s.delete_uplink(int(m[1])))}
+                return {"undo": s.undoable(lambda: s.delete_uplink(int(m[1])), what=s.called([int(m[1])]))}
             s.edit_uplink(int(m[1]), body)
         elif path == "/api/devices":
             return s.add_many(body.get("devices"), body.get("parent_id"))
@@ -209,7 +212,7 @@ class App:
         elif path == "/api/devices/delete":
             ids = s.these(body.get("ids"))
             accounts = [a for i in ids if (a := s.router(i).get("account"))]
-            return {"undo": s.undoable(lambda: s.delete_many(ids), accounts)}
+            return {"undo": s.undoable(lambda: s.delete_many(ids), accounts, s.called(ids))}
         elif path == "/api/guessing":       # the other question at the first start
             self.allow_guesses(bool(body.get("auto")))
         elif path == "/api/folder":
@@ -260,7 +263,7 @@ class App:
             elif m[2] == "copy":
                 return {"id": s.copy_network(network, body.get("name", ""))}
             else:
-                return {"undo": s.undoable(lambda: s.delete_network(network), s.router_accounts(network))}
+                return {"undo": s.undoable(lambda: s.delete_network(network), s.router_accounts(network), next((n["name"] for n in s.networks() if n["id"] == network), ""))}
         elif m := re.fullmatch(r"/api/network/(\d+)/talk(/clear)?", path):
             self.guesser.forget_talk(int(m[1])) if m[2] else self.guesser.discuss(int(m[1]), body.get("text"))
         elif path == "/api/pdf":
@@ -355,6 +358,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, self.app.setup())
             if url.path == "/api/copies":
                 return self.reply(200, self.app.store.copies())
+            if url.path == "/api/deleted":
+                return self.reply(200, self.app.store.deleted())
             if url.path == "/api/share":
                 return self.reply(200, {"name": "", "missing": ""} if self.app.demo else self.app.sharing.found())
             if url.path == "/api/models":
@@ -370,7 +375,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {"error": "not found"})
         data = file.read_bytes()
         if file.name == "index.html":       # the page knows from the start which version it is
-            data = data.replace(b"<html ", b'<html data-page="%s" data-system="%s" ' % (page_version().encode(), system.NAME.encode()), 1)
+            data = data.replace(b"<html ", b'<html data-page="%s" data-system="%s" data-app="%s" ' % (page_version().encode(), system.NAME.encode(), os.environ.get("JACKFIELD_APP", "").encode()), 1)
         kind = {".webmanifest": "application/manifest+json", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}.get(file.suffix) or mimetypes.guess_type(file.name)[0]
         self.reply(200, data, kind or "application/octet-stream", self.renewed() if file.name == "index.html" else None)
 
@@ -446,6 +451,7 @@ def main():
     parser.add_argument("--data", help=f"the folder for what is saved, usually {system.data_folder()}")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--demo", action="store_true", help="an invented network and a simulated Pi; nothing is kept")
+    parser.add_argument("--until-closed", action="store_true", help="end when the standard input closes; the Mac app uses this")
     a = parser.parse_args()
     a.port = a.port or (8791 if a.demo else 8790)
     if a.demo:
@@ -469,15 +475,19 @@ def main():
     if not a.demo:
         threading.Thread(target=Handler.app.keep_copies, daemon=True).start()
         Handler.app.sharing.listen(remote_server)
+        Handler.app.updates.start()
     address = f"http://localhost:{a.port}"
     print(f"Control center: {address}   (Ctrl+C stops it)")
     if not a.no_browser:
         webbrowser.open(address)
+    if a.until_closed:
+        threading.Thread(target=lambda: (sys.stdin.buffer.read(), server.shutdown()), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        if Handler.app.link.process:
-            Handler.app.link.process.kill()
+        pass
+    if Handler.app.link.process:
+        Handler.app.link.process.kill()
 
 
 if __name__ == "__main__":

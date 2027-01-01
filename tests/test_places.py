@@ -1,6 +1,10 @@
 """Where the data is kept and how it gets there, several devices at once, and the question about the AI."""
+import io
+import json
 import os
+import socket
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -8,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "center"))
-from jackfield import demo      # noqa: E402
+from jackfield import demo, updates      # noqa: E402
 from jackfield.__main__ import App      # noqa: E402
 from jackfield.move import move     # noqa: E402
 from jackfield.store import Store       # noqa: E402
@@ -122,6 +126,63 @@ class Several(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.app.post("/api/devices/edit", body)
         self.assertEqual(rooms(), before)
+
+
+    def test_connect_several(self):
+        switch = self.s.add_manual({"name": "Switch", "type": "switch", "ports": 2})
+        ids = self.app.post("/api/devices", {"devices": [{"name": "A"}, {"name": "B"}, {"name": "C"}]})["ids"]
+        cables = lambda: sorted((d["name"], d["parent_id"], len([p for p in d["port_list"] if p["peer_id"]])) for d in self.s.devices())
+        before = cables()
+        word = self.app.post("/api/devices/edit", {"ids": [*ids[:2], switch], "changes": {"parent_id": switch}})["undo"]
+        self.assertEqual(cables(), [("A", switch, 1), ("B", switch, 1), ("C", None, 0), ("Switch", None, 2)])
+        self.app.post("/api/undo", {"undo": word})
+        self.assertEqual(cables(), before)
+        with self.assertRaisesRegex(ValueError, "in use"):
+            self.app.post("/api/devices/edit", {"ids": ids, "changes": {"parent_id": switch}})
+        self.assertEqual(cables(), before)
+
+    def test_recently_deleted(self):
+        ids = self.app.post("/api/devices", {"devices": [{"name": "A"}, {"name": "B"}]})["ids"]
+        self.app.post("/api/devices/edit", {"ids": ids, "changes": {"room": "Hall"}})
+        self.app.post(f"/api/device/{ids[0]}/delete", {})
+        self.app.post(f"/api/network/{self.s.network}/delete", {})
+        self.assertEqual([x["what"] for x in self.s.deleted()], ["My network", "A"])
+        for x in self.s.deleted():
+            self.app.post("/api/undo", {"undo": x["undo"]})
+        self.assertEqual((self.s.deleted(), sorted(d["name"] for d in self.s.devices())), ([], ["A", "B"]))
+
+
+class NewVersion(unittest.TestCase):
+    def test_what_is_newer(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(updates, "__version__", "0.2.0"):
+            app = App(folder)
+            for tag, newer in (("v0.2.0", None), ("v0.1.9", None), ("v0.10.0", "0.10.0"), ("1.0", "1.0.0"), ("nightly", "1.0.0")):
+                answer = io.BytesIO(json.dumps({"tag_name": tag, "html_url": "https://evil.example/"}).encode())
+                with mock.patch.object(updates.urllib.request, "urlopen", lambda *a, **k: answer):
+                    app.updates.look()
+                self.assertEqual((app.state()["update"] or {}).get("version"), newer, tag)
+            self.assertEqual(app.state()["update"]["page"], updates.PAGE)
+            self.assertIsNone(app.state(remote=True)["update"])
+            app.store.set_setting("updates", False)
+            self.assertIsNone(app.state()["update"])
+            app.store.db.close()
+
+
+class WithTheApp(unittest.TestCase):
+    def test_ends_when_the_app_is_gone(self):
+        with tempfile.TemporaryDirectory() as folder, socket.create_server(("127.0.0.1", 0)) as free:
+            port = free.getsockname()[1]
+            free.close()
+            p = subprocess.Popen([sys.executable, "-m", "jackfield", "--no-browser", "--until-closed", "--data", folder, "--port", str(port)],
+                                 cwd=Path(__file__).parents[1] / "center", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 env={**os.environ, "JACKFIELD_AGENT_COMMAND": f'"{sys.executable}" -c "input()"', "PYTHONUNBUFFERED": "1"})
+            try:
+                self.assertIn(b"Control center", p.stdout.readline())
+                p.stdin.close()
+                self.assertEqual(p.wait(10), 0)
+            finally:
+                p.kill()
+                p.stdout.close()
 
 
 class Guessing(unittest.TestCase):

@@ -52,6 +52,18 @@ const UK = {
   "Install Tailscale on this Mac and on the other device, and sign in to the same account on both.": "Установіть Tailscale на цьому Mac і на іншому пристрої та ввійдіть на обох в один обліковий запис.",
   "Turn on sharing here.": "Увімкніть тут спільний доступ.",
   "Scan the code that appears with the other device.": "Відскануйте іншим пристроєм код, який з’явиться.",
+  "Connect to…": "Під’єднати до…",
+  "Recently deleted": "Нещодавно видалене",
+  "For an hour, unless Jackfield is closed before. After that there are the daily copies.": "Упродовж години, якщо не закрити Jackfield раніше. Далі є щоденні копії.",
+  "The app": "Застосунок",
+  "Open Jackfield when you log in to the Mac": "Відкривати Jackfield під час входу в Mac",
+  "It then waits in the menu bar. Closing the window leaves it running, so that plug-ins are saved and paired phones can use it.": "Тоді він чекає в рядку меню. Якщо закрити вікно, він працює далі: зберігає під’єднання і доступний доданим телефонам.",
+  "New versions": "Нові версії",
+  "Look for a new version once a day": "Шукати нову версію раз на день",
+  "This is version {0}. GitHub is asked for the latest one. The question says nothing about you or your devices, and nothing is installed by itself.": "Це версія {0}. Про найновішу запитується GitHub. Запит нічого не говорить про вас чи ваші пристрої, і ніщо не встановлюється само.",
+  "Version {0} is available": "Доступна версія {0}",
+  "The program on this Mac that saves and shows your devices is not running. Open the app Jackfield again.": "Програма на цьому Mac, яка зберігає й показує ваші пристрої, не працює. Відкрийте застосунок Jackfield знову.",
+  "Your devices and map are saved on this Mac. What you see below is from the last contact and cannot be changed until the control center runs again. Open the app Jackfield again.": "Ваші пристрої та карта збережені на цьому Mac. Нижче показано дані останнього з’єднання. Змінити їх можна буде, коли центр керування знову запрацює. Відкрийте застосунок Jackfield знову.",
   // header, status
   "Devices": "Пристрої", "Map": "Карта", "History": "Історія", "Setup": "Налаштування", "AI context": "Контекст для ШІ",
   "Loading the devices saved on this Mac…": "Завантаження пристроїв, збережених на цьому Mac…",
@@ -214,7 +226,7 @@ const UK = {
 const SERVER = {
   "Choose between 1 and 500 devices.": "Виберіть від 1 до 500 пристроїв.",
   "One of these devices does not exist anymore.": "Одного з цих пристроїв уже немає.",
-  "Only the room and the type can be changed for several devices.": "Для кількох пристроїв можна змінити лише приміщення й тип.",
+  "Only the room, the type and the connection can be changed for several devices.": "Для кількох пристроїв можна змінити лише приміщення, тип і з’єднання.",
   "It is too late to undo this. Setup can bring a network back from a daily copy.": "Скасувати вже запізно. У налаштуваннях можна повернути мережу зі щоденної копії.",
   "This cannot be undone, because the device was identified again in the meantime.": "Скасувати не можна, бо пристрій тим часом розпізнано знову.",
   "The network of this device does not exist anymore.": "Мережі цього пристрою вже немає.",
@@ -268,6 +280,7 @@ export const away = typeof location !== "undefined" && location.protocol === "ht
 const local = (text) => (away && text.includes("Mac") ? AWAY.reduce((s, [a, b]) => s.replaceAll(`${a} Mac`, `${b} Mac`), text) : text);
 // The texts are written for a Mac. On Windows the computer, its system and its store for passwords have other names.
 const windows = typeof document !== "undefined" && document.documentElement.dataset.system === "windows";
+const inApp = typeof document !== "undefined" && document.documentElement.dataset.app === "1";
 const WINDOWS = [["./jackfield", "jackfield.cmd"], ["(ssh-copy-id)", "(docs/getting-started.md)"], ["macOS", "Windows"], ["the Keychain of this Mac", "the Credential Manager of this Mac"], ["Keychain", "Credential Manager"],
   ["«В’язка ключів» не прийняла", "«Диспетчер облікових даних» не прийняв"], ["В’язка ключів не прийняла", "Диспетчер облікових даних не прийняв"],
   ["«В’язці ключів»", "«Диспетчері облікових даних»"], ["В’язці ключів", "Диспетчері облікових даних"]];
@@ -275,7 +288,8 @@ export const onWindows = (text) => WINDOWS.reduce((s, [a, b]) => s.replaceAll(a,
 const seen = (text) => (windows ? onWindows(local(text)) : local(text));
 const fill = (text, values) => seen(text).replace(/\{(\d)\}/g, (_, n) => values[n]);
 export function t(text, ...values) {
-  const key = typeof text === "string" ? text : text.reduce((all, part, n) => `${all}{${n - 1}}${part}`);
+  let key = typeof text === "string" ? text : text.reduce((all, part, n) => `${all}{${n - 1}}${part}`);
+  if (inApp) key = key.replace("Start it with ./jackfield in its folder.", "Open the app Jackfield again.");
   return fill((lang === "uk" && UK[key]) || key, values);
 }
 const FORMS = Object.entries(SERVER).filter(([k]) => k.includes("{0}"))

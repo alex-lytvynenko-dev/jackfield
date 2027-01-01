@@ -42,16 +42,19 @@ On Windows, run `.\jackfield.cmd --demo`. The demo opens an invented home networ
 
 ## Install
 
+On a Mac with macOS 13 or later, `mac/build.sh` makes the app Jackfield and puts it into the folder Applications of your account. It has a window of its own, can
+open at login and waits in the menu bar. Without it, `./jackfield` in Terminal does the same in the browser, for as long as Terminal is open.
+
 With the Mac itself:
 
-1. Start the control center with `./jackfield`. It opens http://localhost:8790.
+1. Open the app, or start the control center with `./jackfield` and go to http://localhost:8790.
 2. In **Setup**, choose **this Mac, directly** and press **Set up this Mac**.
 3. Connect a device to the Mac's Ethernet port.
 
 With a Raspberry Pi:
 
 1. Check that `ssh user@raspberrypi.local` signs in without asking for a password.
-2. Start the control center with `./jackfield`. It opens http://localhost:8790.
+2. Open the app, or start the control center with `./jackfield`.
 3. In **Setup**, enter the Pi's SSH host and press **Install or update the agent**.
 4. Plug a device into the Pi.
 

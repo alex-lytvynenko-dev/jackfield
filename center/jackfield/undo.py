@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 
 KEYS = {"network": "id", "device": "id", "port": "id", "session": "id", "talk": "id", "uplink_change": "rowid", "setting": "key"}
-TIME = 600          # seconds for which a deletion can be undone
+TIME = 3600         # seconds for which a deletion can be undone
 COPY = re.compile(r"jackfield-(\d{4}-\d\d-\d\d)\.db")
 
 
@@ -20,7 +20,7 @@ class Undo:
         where = {"setting": " WHERE key='network' OR key LIKE 'network of %'"}
         return {t: {r[0]: dict(r) for r in self.db.execute(f"SELECT {key} AS _key, * FROM {t}{where.get(t, '')}")} for t, key in KEYS.items()}
 
-    def undoable(self, delete, accounts=()):
+    def undoable(self, delete, accounts=(), what=""):
         """Deletes, and gives a word to undo it with. The accounts are the router passwords to forget when it is too late for that."""
         with self.lock:
             before = self._rows()
@@ -31,10 +31,21 @@ class Undo:
             # Deleting the last network makes an empty one, and taking a router out of its group notes the change.
             new = {t: [k for k in after[t] if k not in before[t]] for t in ("network", "uplink_change")}
             word = uuid.uuid4().hex
-            self.bin[word] = {"until": time.time() + TIME, "gone": gone, "other": other, "new": new, "accounts": list(accounts)}
+            self.bin[word] = {"until": time.time() + TIME, "gone": gone, "other": other, "new": new, "accounts": list(accounts), "what": what, "time": time.time()}
             if accounts:        # also if the program ends before
                 self.set_setting("forget", [*self.setting("forget", []), *accounts])
             return word
+
+    def called(self, ids):
+        """The names of devices, for the list of what was deleted."""
+        found = [d for i in ids if (d := self.device(i))]
+        return ", ".join(d["name"] or (d["guess"] or {}).get("name") or d["facts"].get("hostname") or d["facts"].get("vendor") or d["mac"] or "?" for d in found)
+
+    def deleted(self):
+        """What can still be taken back in the open network, and deleted networks, the newest first."""
+        with self.lock:
+            return [{"undo": word, "what": kept["what"], "time": kept["time"]} for word, kept in reversed(self.bin.items())
+                    if kept["what"] and kept["until"] > time.time()]
 
     def undo(self, word):
         with self.lock:

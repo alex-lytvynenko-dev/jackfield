@@ -23,6 +23,21 @@ Jackfield runs on Windows 11 with a Raspberry Pi as the analyzer. The PC's own E
 On the rest of this page, `.\jackfield.cmd` takes the place of `./jackfield`, and `py agent\install.py` that of `agent/install.sh`.
 API keys and router passwords are in the Credential Manager, where they begin with `jackfield/`.
 
+## The Mac app
+
+```bash
+mac/build.sh
+```
+
+This makes the app on your Mac from the files in this folder and puts it into `~/Applications`. It needs macOS 13 or later and Apple's Command Line Tools
+(`xcode-select --install`). Then open **Jackfield** from Spotlight or Launchpad.
+
+- **Setup**, **The app** or the symbol in the menu bar: open Jackfield at login. It then starts without a window.
+- Closing the window leaves Jackfield running in the menu bar, so that plug-ins are saved and paired phones can use it. **Quit Jackfield** ends it.
+- The app uses the same data as `./jackfield`. If that runs already, the app shows it instead of starting a second one.
+
+On the rest of this page, opening the app takes the place of `./jackfield`.
+
 ## Use this Mac
 
 1. The Mac needs Wi-Fi for its own connection, an Ethernet port or a USB-Ethernet adapter, and Apple's Command Line Tools (`xcode-select --install`).
@@ -66,6 +81,7 @@ The agent goes to `/opt/jackfield` on the Pi and runs as the service `jackfield-
 | `--demo` | An invented network and a simulated Pi. Nothing is saved |
 | `--port N` | Another port than 8790 |
 | `--data DIR` | Another folder for what is saved, see [where the data is](privacy-and-security.md#where-the-data-is) |
+| `--until-closed` | End when the standard input closes. The Mac app uses this |
 | `--no-browser` | Don't open the dashboard |
 
 ## The first cable
@@ -90,7 +106,7 @@ Install the agent on each one. The dashboard listens to one at a time, the one n
 git pull
 ```
 
-Start the control center again and press **Install or update the agent** in Setup, or **Set up this Mac again**. Saved networks are kept.
+For the Mac app, run `mac/build.sh` again. Start the control center again and press **Install or update the agent** in Setup, or **Set up this Mac again**. Saved networks are kept.
 
 ## Remove
 
@@ -98,4 +114,4 @@ This Mac: press **Remove it** in Setup, or run `sudo agent/install-mac.sh "$(id 
 
 A Raspberry Pi: press **Remove it** in Setup, or run `agent/install.sh user@raspberrypi.local remove`. The Ethernet port is back in normal use. The log of
 recent plug-ins stays in `/var/lib/jackfield` on the Pi until you delete it. On the Mac, delete
-the folder of the program. Your data stays in `~/Library/Application Support/Jackfield`, on Windows in `Jackfield` in your user folder, until you delete that as well.
+the folder of the program and `~/Applications/Jackfield.app`. Your data stays in `~/Library/Application Support/Jackfield`, on Windows in `Jackfield` in your user folder, until you delete that as well.

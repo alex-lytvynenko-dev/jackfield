@@ -681,11 +681,12 @@ class Store(Ports, Cables, Uplinks, Reports, Undo):
         return list(dict.fromkeys(ids))
 
     def edit_many(self, ids, changes):
-        if not isinstance(changes, dict) or not changes or not changes.keys() <= {"room", "type"}:
-            raise ValueError("Only the room and the type can be changed for several devices.")
+        if not isinstance(changes, dict) or not changes or not changes.keys() <= {"room", "type", "parent_id"}:
+            raise ValueError("Only the room, the type and the connection can be changed for several devices.")
         with self.change():
             for device in self.these(ids):
-                self.edit(device, changes)
+                if device != changes.get("parent_id"):      # the switch itself may be among them
+                    self.edit(device, changes)
 
     def delete_many(self, ids):
         with self.change():

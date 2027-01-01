@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- A Mac app, made with `mac/build.sh`: a window of its own, a symbol in the menu bar, and a start at login.
+- A notice when there is a new version. It can be switched off in Setup.
 - Direct connection: the Mac itself can take the place of the Raspberry Pi and identify what is connected to its own Ethernet port or USB-Ethernet adapter. Chosen and set up in Setup.
 - Phones and other computers: they are paired by QR code and use the data on the Mac through Tailscale. Each opens its own network and has its own language. While the Mac sleeps, they show their last copy.
 - The network that receives new plug-ins can be chosen on any device. Opening a network on the Mac still chooses it.
@@ -14,8 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The first start asks whether devices are plugged into this Mac or a Raspberry Pi.
 - The map can be zoomed and moved by finger, trackpad and mouse. On a touch screen, hold a device to drag it.
 - A daily copy of all networks; the last 14 are kept. Setup brings a network back from one, next to the others.
-- Undo after deleting a device, a network or an uplink group.
-- Several devices can be added at once, also from a pasted list, and several can be chosen to set their room or type or to delete them.
+- Undo after deleting a device, a network or an uplink group, for an hour in Setup.
+- Several devices can be added at once, also from a pasted list, and several can be chosen to set their room or type, connect them or delete them.
 - The demo has a button that plugs in another device.
 - Windows: the control center runs on Windows 11 with a Raspberry Pi as the analyzer. Started with `jackfield.cmd`; passwords are in the Credential Manager. The PC's own Ethernet port is not supported yet.
 - Networks, devices and ports have permanent IDs in the database, as a basis for the exchange between copies. The old file is kept as `jackfield.db.before-sharing`.

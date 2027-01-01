@@ -112,6 +112,7 @@ function drawPort() {
   const unfold = h("button.link.unfold", { "aria-expanded": String(editOpen), onclick: () => { editOpen = !editOpen; drawPort(); } }, t("Port and address"), ui("down"));
   const say2 = (title, ...text) => [h("h2", {}, title), h("p.soft", {}, text)], again = () => h("button", { onclick: act(() => api("reconnect", {})) }, t("Try now"));
   const unset = notSetUp(link), first = unset && !away && !link.chosen && state.networks.every((n) => !n.devices);
+  const u = state.update; $("#update").hidden = !u; if (u) { $("#update").href = u.page; $("#update").textContent = t`Version ${u.version} is available`; }
   drawStatus(link); $("#count").textContent = state.devices.length || "";
   if (first) return drawWelcome(link);
   if (firstGuess(link)) { box.className = ""; return box.replaceChildren(h("div.welcome", {}, askGuesses(t("One more question")))); }
@@ -127,7 +128,7 @@ function drawPort() {
     body = say2(t("The control center on this Mac does not answer"), t("Your devices and map are saved on this Mac. What you see below is from the last contact and cannot be changed until the control center runs again. Start it with ./jackfield in its folder."));
   } else if (unset) {
     body = say2(t("The analyzer is not set up yet"), link.here ? t("You can already add devices by hand and draw your map. To identify devices, finish setting up the Ethernet port of this Mac.") : t("You can already add devices by hand and draw your map. To identify devices, set up this Mac or a Raspberry Pi."));
-    buttons = [!away && h("button.main", { onclick: () => go("setup") }, t("Set it up"))];
+    buttons = [!away && view !== "setup" && h("button.main", { onclick: () => go("setup") }, t("Set it up"))];
   } else if (link.state !== "online") {
     body = [h("h2", {}, link.state === "connecting" ? t("Connecting to the analyzer…") : link.here ? t("The Ethernet port of this Mac is not available") : t("The Pi is not reachable")),
       link.here && known(link.detail) && h("p", {}, say(link.detail)),
@@ -316,11 +317,14 @@ function drawPicked() {
     const change = async (changes) => { const n = picked.size, { undo } = await api("devices/edit", { ids: [...picked], changes }); await refresh(); offerUndo(t`${devices(n)} changed.`, undo); };
     const room = h("input", { list: "rooms", maxlength: 80, placeholder: t("Room"), "aria-label": t("Room") });
     const type = h("select", { "aria-label": t("Type"), onchange: act(async () => { const to = type.value; type.value = ""; await change({ type: to }); }) }, h("option", { value: "" }, t("Set the type…")), state.types.map((x) => h("option", { value: x }, typeName(x))));
+    const link = h("select", { "aria-label": t("Connect to…"), onchange: act(async () => { const to = Number(link.value); link.value = ""; if (to) await change({ parent_id: to }); }) });
     box.append(h("strong", { role: "status" }), h("button.link.all", { type: "button", onclick: () => { matching(state.devices).filter((d) => room0(d)).forEach((d) => picked.add(d.id)); draw(); } }, t("Select all")),
-      h("form.row", { onsubmit: act(async (e) => { e.preventDefault(); await change({ room: room.value }); room.value = ""; }) }, room, h("button", {}, t("Set room"))), type,
+      h("form.row", { onsubmit: act(async (e) => { e.preventDefault(); await change({ room: room.value }); room.value = ""; }) }, room, h("button", {}, t("Set room"))), type, link,
       h("button.danger", { type: "button", onclick: act(async () => { const n = picked.size, { undo } = await api("devices/delete", { ids: [...picked] }); endPicking(); await refresh(); offerUndo(n === 1 ? t("1 device was deleted.") : t`${devices(n)} were deleted.`, undo); }) }, t("Delete")),
       h("button.main", { type: "button", onclick: endPicking }, t("Done")));
   }
+  const link = box.querySelectorAll("select")[1];
+  if (document.activeElement !== link) link.replaceChildren(option("", t("Connect to…")), ...reachable().map((x) => option(x.id, nameOf(x))));
   box.firstChild.textContent = t`${picked.size} selected`;
   box.querySelectorAll("form button, select, .danger").forEach((b) => (b.disabled = !picked.size));
 }
@@ -369,20 +373,27 @@ function addForm(kind) {
 
 // A list from a spreadsheet, a router or another scanner: a device in each line, with its parts in any order.
 const MAC = /\b[\da-f]{2}([:-])[\da-f]{2}(\1[\da-f]{2}){4}\b|\b[\da-f]{4}\.[\da-f]{4}\.[\da-f]{4}\b/i, IP = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
+const COLUMNS = { name: /^(name|device( name)?|host ?name|host|client( name)?|description|назва|ім.я|пристрій|хост)$/i, main_ip: /^ip([ -]?(address|адреса))?$|^ipv4/i, mac: /^mac([ -]?(address|адреса))?$|^(physical|hardware) address$/i, room: /^(room|location|place|кімната|приміщення|місце)$/i, type: /^(type|kind|category|тип)$/i };
 function fromList(text) {
   const types = new Map(state.types.flatMap((x) => [[x, x], [typeName(x).toLowerCase(), x]]));
-  const rows = text.split(/\r?\n/).filter((l) => l.trim()).map((l) => {
-    const row = { name: "", type: "", room: "", main_ip: "", mac: "" };
-    const rest = l.replace(MAC, (m) => ((row.mac = m.toLowerCase()), "\t")).replace(IP, (m) => ((row.main_ip = m), "\t")).split(/\t|;|,|\s{2,}/).map((x) => x.trim().replace(/^"(.*)"$/, "$1").trim()).filter((x) => x && x !== "-" && x !== "*");
-    const words = rest.filter((x) => { const type = !row.type && rest.length > 1 && types.get(x.toLowerCase()); if (type) row.type = type; return !type; });
-    row.name = words[0] || ""; row.room = words[1] && !/^[\d\s:.]+$/.test(words[1]) ? words[1] : ""; row.parts = rest.length;
+  const bare = (x) => x.trim().replace(/^"(.*)"$/s, "$1").replaceAll('""', '"').trim();
+  // A part in quotation marks may hold the sign that separates the parts.
+  const cut = (l, by) => l.replace(/"(?:[^"]|"")*"/g, (x) => x.replace(/[,;\t ]/g, (c) => String.fromCharCode(0xe000 + c.charCodeAt(0)))).split(by).map((x) => bare(x.replace(/[\ue000-\ue0ff]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xe000)))), lines = text.split(/\r?\n/).filter((l) => l.trim());
+  const by = [/\t/, /;/, /,/, /\s{2,}/].find((x) => x.test(lines[0])), part = (x, what) => x?.match(what)?.[0].toLowerCase() || "";
+  // With a first line that says what is in the columns, each part is taken from its column.
+  const heads = by ? cut(lines[0], by).map((x) => Object.keys(COLUMNS).find((key) => COLUMNS[key].test(x))) : [], headed = heads.filter(Boolean).length > 1;
+  if (headed) return lines.slice(1, 501).map((l) => { const all = cut(l, by), at = (key) => all[heads.indexOf(key)] || "";
+    return { name: at("name").slice(0, 120), type: types.get(at("type").toLowerCase()) || "", room: at("room").slice(0, 80), main_ip: part(at("main_ip"), IP), mac: part(at("mac"), MAC) }; });
+  // Without one, the first words are the name. Only a room that is in use already is taken as a room, since routers list much else.
+  const rooms = new Map(roomsNow().map((r) => [r.toLowerCase(), r]));
+  return lines.slice(0, 500).map((l) => {
+    const row = { name: "", type: "", room: "", main_ip: part(l, IP), mac: part(l, MAC) }, rest = cut(l.replace(MAC, "\t").replace(IP, "\t"), /\t|;|,|\s{2,}/).filter((x) => /[\p{L}\d]/u.test(x));
+    row.name = (rest.shift() || "").slice(0, 120);
+    for (const x of rest) { const word = x.toLowerCase(); if (!row.type && types.has(word)) row.type = types.get(word); else if (!row.room && rooms.has(word)) row.room = rooms.get(word); }
     return row; });
-  // The first line may only say what is in the columns.
-  const headed = rows.length > 1 && rows[0].parts > 1 && !rows[0].mac && !rows[0].main_ip && rows.slice(1).some((r) => r.mac || r.main_ip);
-  return rows.slice(headed ? 1 : 0).slice(0, 500);
 }
 function manyForm() {
-  const empty = () => ({ name: "", type: "", room: "", main_ip: "", mac: "" }), filled = (r) => Object.entries(r).some(([k, v]) => k !== "room" && k !== "parts" && v);
+  const empty = () => ({ name: "", type: "", room: "", main_ip: "", mac: "" }), filled = (r) => Object.entries(r).some(([k, v]) => k !== "room" && v);
   let rows = [empty(), empty(), empty()], parent = "";
   const box = h("div.many"), button = h("button.main", {});
   const count = () => { const n = rows.filter(filled).length; button.textContent = n ? t`Add ${devices(n)}` : t("Add"); button.disabled = !n; };
@@ -404,7 +415,7 @@ function manyForm() {
   openPanel(heading(t("Add several devices")), h("p.soft", {}, t("Press Enter after a name for the next line. It takes over the room. You can also paste a list from a spreadsheet, your router or another scanner here, one device in each line.")),
     h("form", { onsubmit: act(async (e) => {
       e.preventDefault();
-      const { ids, known } = await api("devices", { devices: rows.filter(filled).map(({ parts, ...r }) => r), parent_id: parent ? Number(parent) : null });
+      const { ids, known } = await api("devices", { devices: rows.filter(filled), parent_id: parent ? Number(parent) : null });
       hide(); await refresh(); go("devices"); toast([t`${devices(ids.length)} added.`, known && t`Already there, by MAC address: ${known}.`].filter(Boolean).join(" ")); }) },
       box, h("p", {}, h("button", { type: "button", onclick: () => { rows.push({ ...empty(), room: rows.at(-1)?.room || "" }); drawRows(rows.length - 1); } }, t("Another line"))),
       h("label", {}, t("All connected to"), h("select", { onchange: (e) => (parent = e.target.value) }, option("", t("not set")), reachable().map((x) => option(x.id, nameOf(x))))),
@@ -736,6 +747,8 @@ function aiBox(d) {
 const W = 192, H = 72, GX = 32, MAPPED = 8;
 const PAD = 16, HEAD = 40, WIRE = 32;
 const membersOf = (d) => (d.members || []).map((m) => state.devices.find((x) => x.id === m)).filter(Boolean);
+// The note above the devices without a cable, in two lines on a narrow map or a phone.
+const hintLines = (text, narrow) => (narrow ? text.match(/.{1,58}(?=\s|$)/g).map((x) => x.trim()) : [text]);
 // One line for each address of a device, so that a router shows both its WAN and its LAN side.
 function addressLines(d) {
   const a = d.address, lines = [a, ...a.more].filter((x) => x.ip), side = (x) => x.side === "wan";
@@ -812,7 +825,7 @@ function drawMap() {
       return h("g.c", { onclick: () => portForm(a.p.id) }, h("title", {}, t`${nameOf(a.d)}, port ${shortPort(a.p)} to ${nameOf(b.d)}, port ${shortPort(b.p)}`), h("path.k", { d: path(w.points) }), h("path.w", { d: path(w.points), style: a.p.color ? `stroke:${colorOf(a.p.color)}` : null }),
         w.ends.map((e, n) => [h("circle.o", { cx: e.x, cy: e.y, r: 2.5, style: a.p.color ? `fill:${colorOf(a.p.color)}` : null }),
           !e.plain && h("text.s", { x: e.x + (e.side === "left" ? -14 : 5), y: e.y + (e.side === "bottom" ? 12 : -5) }, [a, b][n].p.number)])); }),
-    line != null && h("text.s", { x: 40, y: line }, byFinger ? t("Not connected on the map yet. Hold a device, then drag it onto the one it is wired to.") : t("Not connected on the map yet. Drag a device onto the one it is wired to.")),
+    line != null && hintLines(byFinger ? t("Not connected on the map yet. Hold a device, then drag it onto the one it is wired to.") : t("Not connected on the map yet. Drag a device onto the one it is wired to."), byFinger || width < 620).map((x, n, all) => h("text.s", { x: 40, y: line - 15 * (all.length - 1 - n) }, x)),
     [...at.values()].map((p) => { const d = p.d;
       if (d.members) return drawGroup(p);
       const g = h("g.n" + (d.id === live ? ".live" : "") + (p.inside && !d.active ? ".r" : ""), { "data-box": d.id, transform: `translate(${p.x} ${p.y})`, tabindex: 0, role: "button", "aria-label": nameOf(d), onkeydown: (e) => e.key === "Enter" && show(d.id) },
@@ -905,9 +918,27 @@ async function drawSetup() {
         p.has_key && h("label.check", {}, h("input", { type: "checkbox", onchange: (e) => (p.forget_key = e.target.checked) }), t("Remove the saved key")),
         h("label.check", {}, h("input", { type: "checkbox", checked: c.auto, onchange: (e) => (c.auto = e.target.checked) }), t("Guess automatically when a new device is connected")),
         h("p.soft", {}, c.provider === "claude" ? t("Uses your Claude plan's limits through Claude Code. The recorded data of the device goes to Anthropic.") : c.provider === "anthropic" ? t("Billed to your API account. The recorded data of the device goes to Anthropic.") : t("The recorded data of the device goes to the address above."))),
+      h("fieldset", {}, h("legend", {}, t("New versions")), h("label.check", {}, h("input", { type: "checkbox", checked: c.updates, onchange: (e) => (c.updates = e.target.checked) }), t("Look for a new version once a day")),
+        h("p.soft", {}, t`This is version ${c.version}. GitHub is asked for the latest one. The question says nothing about you or your devices, and nothing is installed by itself.`)),
       h("button.main", {}, t("Save")));
   };
-  render(); return [form, h("section", { id: "share" }), h("section", { id: "copies" })];
+  render(); return [h("section", { id: "shell" }), form, h("section", { id: "share" }), h("section", { id: "deleted" }), h("section", { id: "copies" })];
+}
+// A little longer than the button Undo is in sight.
+async function drawDeleted() {
+  const box = $("#deleted"), list = await api("deleted");
+  box?.replaceChildren(...(list.length ? [h("fieldset", {}, h("legend", {}, t("Recently deleted")), h("p.soft", {}, t("For an hour, unless Jackfield is closed before. After that there are the daily copies.")),
+    list.map((x) => h("div.device", {}, h("div", {}, h("div", {}, x.what), h("small.soft", {}, when(x.time))),
+      h("button", { type: "button", onclick: act(async () => { await api("undo", { undo: x.undo }); await refresh(); await drawDeleted(); toast(t("It is back.")); }) }, t("Undo")))))] : []));
+}
+// Only in the Mac app, which answers through this. See mac/Jackfield.swift.
+const shell = (ask) => window.webkit?.messageHandlers?.jackfield?.postMessage(ask);
+async function drawShell() {
+  const now = await shell({}), box = $("#shell");
+  if (!now || !box) return;
+  const tick = h("input", { type: "checkbox", checked: now.login, onchange: async () => { try { tick.checked = (await shell({ login: tick.checked })).login; } catch (err) { tick.checked = !tick.checked; toast(err.message); } } });
+  box.replaceChildren(h("fieldset", {}, h("legend", {}, t("The app")), h("label.check", {}, tick, t("Open Jackfield when you log in to the Mac")),
+    h("p.soft", {}, t("It then waits in the menu bar. Closing the window leaves it running, so that plug-ins are saved and paired phones can use it."))));
 }
 async function drawCopies() {
   const box = $("#copies"), all = await api("copies");
@@ -1004,7 +1035,7 @@ async function draw() {
   missed = dragging;
   if (dragging) return;
   if (away && view === "setup") view = "devices";
-  if (view === "setup") { if (!drawnSetup) { drawnSetup = true; $("#view").replaceChildren(...(await drawSetup())); drawInstall(); lookForTailscale(); drawCopies().catch((err) => toast(err.message)); } return; }
+  if (view === "setup") { if (!drawnSetup) { drawnSetup = true; $("#view").replaceChildren(...(await drawSetup())); drawInstall(); lookForTailscale(); drawShell(); drawDeleted().catch(() => {}); drawCopies().catch((err) => toast(err.message)); } return; }
   drawnSetup = false;
   if (view === drawnView && held("#view")) return;
   drawnView = view;

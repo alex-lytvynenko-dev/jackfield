@@ -15,7 +15,9 @@ Setup shows it and opens it.
 
 ## What leaves your Mac
 
-Nothing, unless you use an AI or [pair other devices](phones-and-computers.md). There is no telemetry and no update check. **Set up this Mac** downloads the public list of vendors from GitHub once and sends
+Nothing, unless you use an AI or [pair other devices](phones-and-computers.md). There is no telemetry.
+Once a day Jackfield asks GitHub for the number of the latest version. The question says nothing about you or your devices, nothing is installed by itself, and
+Setup switches it off. **Set up this Mac** downloads the public list of vendors from GitHub once and sends
 nothing about you or your devices.
 
 Paired devices get the data through Tailscale, which encrypts it between your devices. The name of the Mac in Tailscale is entered in a public register of certificates when you turn sharing on.

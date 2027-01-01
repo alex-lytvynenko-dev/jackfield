@@ -30,7 +30,7 @@ If two devices change the same field, the last change counts.
 ## When the Mac is asleep
 
 The other device shows its last copy of the network it had open, with the time of that copy, and changes nothing. It continues by itself when the Mac is
-back. Jackfield has to be running on the Mac.
+back. Jackfield has to be running on the Mac; the [Mac app](getting-started.md#the-mac-app) can start it at login.
 
 ## Remove a device
 
