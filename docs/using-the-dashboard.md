@@ -2,10 +2,20 @@
 
 ![The list of devices, with the printer that is plugged in at the top](images/devices.png)
 
+## Finding your way
+
+The menu on the left leads to the devices, the map, the history and Setup. Below it are the questions and notes for the AI, and the status of the
+analyzer with the button that stops and starts it. On a phone the same menu is at the bottom of the screen, partly behind **More**.
+
+- **Search** (⌘K) finds a device by name, room, vendor, model, notes, IP or MAC address, in any way of writing it. On the map it also moves to the device.
+- The buttons above the list show one room. The small sockets in a row are the ports of the device, filled with the color of the cable in them. Click on one to connect it.
+- The details of a device open beside the list: **Overview**, **Ports and addresses**, and what the analyzer **Recorded**.
+- The look follows the system. Light and dark can be chosen at the bottom left, on each device for itself.
+
 ## Networks
 
-A network is a named collection of devices with its own map and history. Its devices may sit in different subnets. The menu next to the
-title makes, opens, renames, copies and deletes networks, and saves them to a file or opens them from one. New findings go to the
+A network is a named collection of devices with its own map and history. Its devices may sit in different subnets. The menu below the
+name Jackfield makes, opens, renames, copies and deletes networks, and saves them to a file or opens them from one. New findings go to the
 network that is open when the cable is plugged in.
 
 ## Devices and ports
@@ -36,7 +46,7 @@ A managed switch introduces itself, and TP-Link Easy Smart models answer a quest
 
 ## Uplink groups
 
-Two or more internet routers that stand in for each other go into an uplink group with **Uplink** on the map. The group has one place at the
+Two or more internet routers that stand in for each other go into an uplink group with **Add**, then **Uplink group**. The group has one place at the
 top, one active router and the others in reserve. **Make active** switches over without redrawing the rest, and each switch is kept with
 its time. The WAN port of the next router keeps one address for each router in the group.
 
@@ -61,10 +71,10 @@ Choose the provider and model in **Setup**, and whether new devices are guessed 
 | Anthropic API key | A key, kept in the Keychain |
 | OpenAI-compatible | An address, such as `http://localhost:11434/v1` for Ollama, and a key if it asks for one |
 
-A guess is shown in italics until you enter a name yourself. **AI context** holds what you know about the whole network, and the notes of a
-device what you know about that one; both improve the guess. **Ask the AI** on the map gives an opinion about the whole network and answers
+A guess is shown in italics until you enter a name yourself. **Notes for the AI** hold what you know about the whole network, and the notes of a
+device what you know about that one; both improve the guess. **Ask the AI** gives an opinion about the whole network and answers
 questions. It only advises and never changes anything.
 
 ## Language
 
-EN / УКР at the top switches the dashboard and new AI answers.
+EN / УКР at the bottom left switches the dashboard and new AI answers.

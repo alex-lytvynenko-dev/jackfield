@@ -20,8 +20,8 @@ An AI request goes only to the provider chosen in Setup:
 
 | Request | Contains |
 |---|---|
-| Guess about a device | What was recorded about it, including addresses and names, what you wrote about it, the AI context, and the names, rooms and vendors of the other devices |
-| Question about the network | The whole map with names, notes, addresses and cables, the AI context, and the talk so far |
+| Guess about a device | What was recorded about it, including addresses and names, what you wrote about it, your notes for the AI, and the names, rooms and vendors of the other devices |
+| Question about the network | The whole map with names, notes, addresses and cables, your notes for the AI, and the talk so far |
 
 Guesses for new devices are automatic by default; switch that off in Setup. With a model on your own computer, nothing leaves it.
 What devices say about themselves is passed on as data and marked as such, but a model can still be misled. The AI cannot change anything.

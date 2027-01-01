@@ -56,7 +56,7 @@ Click on the device to give it a name, a room and notes. Then connect its port t
 
 ## Start and stop
 
-**Stop analyzer** in the top card stops the service and gives the Ethernet port back to the Pi until **Start analyzer** or the next reboot. On this Mac
+**Stop analyzer**, the button beside the status at the bottom left, stops the service and gives the Ethernet port back to the Pi until **Start analyzer** or the next reboot. On this Mac
 it gives the port back to macOS until **Start analyzer** or the next start of the control center.
 
 ## Several Pis

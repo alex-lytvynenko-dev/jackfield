@@ -6,7 +6,7 @@ import { movable } from "./pan.js";
 const $ = (q) => document.querySelector(q);
 const invited = location.hash.match(/^#pair=([\w-]+)$/)?.[1];       // from the QR code on the Mac
 if (invited) history.replaceState(null, "", "#devices");
-let drawnSetup = false, state = null, view = location.hash.slice(1) || "devices", open = null, sort = "seen";
+let drawnSetup = false, state = null, view = location.hash.slice(1) || "devices", open = null, sort = "seen", room = null, find = "", tab = "about", wanted = null;
 
 function h(tag, props = {}, ...kids) {
   const [name, ...classes] = tag.split(".");
@@ -54,8 +54,19 @@ const ICONS = {
   chip: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4", unknown: "M9 9a3 3 0 1 1 4 2.8c-.8.4-1 1-1 1.7M12 17h.01",
 };
 const ICON = { hub: "switch", "access point": "wifi", modem: "router", nas: "server", ups: "server", tablet: "phone", "voip phone": "phone", "voip gateway": "gateway", "control station": "station", "media player": "tv", "game console": "tv", "smart home": "home", microcontroller: "chip" };
+const UI = {
+  devices: "M4 4.500h16v6H4zM4 13.500h16v6H4zM7.500 7.500h.01M7.500 16.500h.01M11 7.500h5M11 16.500h5", map: "M9 3.500h6v5H9zM3 15.500h6v5H3zM15 15.500h6v5h-6zM12 8.500v3.500M6 15.500V12h12v3.500",
+  history: "M4 5v4.500h4.500M4.300 9.500a8 8 0 1 1-.3 4M12 8v4.500l3 2", setup: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5", ai: "M11 4l1.800 5.200L18 11l-5.200 1.800L11 18l-1.800-5.200L4 11l5.200-1.800zM18.500 15.500v5M16 18h5", note: "M5 4h14v11l-5 5H5zM14 20v-5h5M8.500 8.500h7M8.500 12h4",
+  search: "M10.500 4a6.500 6.500 0 1 0 0 13a6.500 6.500 0 1 0 0-13M15.500 15.500L20 20", plus: "M12 5v14M5 12h14", minus: "M5 12h14", close: "M6 6l12 12M18 6L6 18", down: "M6 9.500l6 6 6-6", updown: "M8 9.500l4-4 4 4M8 14.500l4 4 4-4", menu: "M4 7h16M4 12h16M4 17h16",
+  sun: "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400", moon: "M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z", auto: "M3.500 5h17v11h-17zM8.500 20h7M12 16v4",
+  power: "M12 3.500v8M7 6.500a7.500 7.500 0 1 0 10 0", save: "M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14", whole: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+};
+const ui = (name) => h("svg.ui", { viewBox: "0 0 24 24", "aria-hidden": "true" }, h("path", { d: UI[name] || ICONS[name] }));
+document.querySelectorAll("[data-i]").forEach((e) => e.prepend(ui(e.dataset.i)));
 const typeOf = (d) => d.type || d.guess?.type || (d.facts.network_behind || d.facts.unmanaged ? "switch" : "unknown");
 const icon = (d) => h("svg.icon", { viewBox: "0 0 24 24", "aria-hidden": "true" }, h("path", { d: ICONS[ICON[typeOf(d)] || typeOf(d)] || ICONS.unknown }));
+const KIND = { net: ["router", "switch", "hub", "access point", "modem", "gateway", "voip gateway", "uplink"], media: ["tv", "media player", "speaker", "game console", "phone", "voip phone", "tablet"], home: ["camera", "smart home", "microcontroller", "printer"] };
+const tile = (d) => h("span.tile." + (Object.keys(KIND).find((k) => KIND[k].includes(typeOf(d))) || "other"), {}, icon(d));
 const isGuess = (d) => !d.name && !!d.guess;
 const assumed = (d) => d.facts.unmanaged && (d.facts.half_duplex ? t("Hub (probably)") : t("Unmanaged switch or hub"));
 const nameOf = (d) => (d.members && d.name === "Internet uplink" ? t("Internet uplink") : d.name) || d.guess?.name || assumed(d) || d.facts.hostname || d.facts.vendor || d.mac || t("New device");
@@ -68,75 +79,95 @@ const lentIp = (f) => Object.entries(f.ips || {}).find(([, src]) => src === "lea
 const moreIps = (a) => [...a.more.map(withSide), a.dynamic && ![a, ...a.more].some((x) => x.changes) ? t("WAN address is dynamic") : a.wan_unknown && t("WAN address not recorded")].filter(Boolean);
 const portIp = (d, p) => p.ip || "";
 const when = (time) => (time ? new Date(time * 1000).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" }) : t("never plugged in"));
+// Shorter where many stand below each other.
+const DAY = 864e5, midnight = (time) => new Date(time).setHours(0, 0, 0, 0), clock = (time) => new Date(time * 1000).toLocaleTimeString(locale(), { timeStyle: "short" });
+function dayOf(time) { const ago = Math.round((midnight(Date.now()) - midnight(time * 1000)) / DAY); return ago < 2 ? new Intl.RelativeTimeFormat(lang, { numeric: "auto" }).format(-ago, "day") : new Date(time * 1000).toLocaleDateString(locale(), { dateStyle: "medium" }); }
+const capital = (x) => x[0].toUpperCase() + x.slice(1);
+const lately = (time) => (!time ? "–" : Date.now() - time * 1000 < 2 * DAY ? `${capital(dayOf(time))}, ${clock(time)}` : dayOf(time));
 const lasted = (s) => { if (!s.ended) return t("connected"); const n = Math.round(s.ended - s.started); return n < 90 ? t`${n} s` : n < 5400 ? t`${Math.round(n / 60)} min` : t`${num(n / 3600)} h`; };
 const SOURCES = { arp: "seen in use", lldp: "announced", "dhcp server": "runs the network", "dhcp request": "asked for, so its usual address", mdns: "announced", traffic: "seen in use", ipv6: "IPv6, this link only", "leased by Pi": "temporary, from the analyzer" };
 
 // ------------------------------------------------------------ live port
 function jack() {
   return h("svg.jack", { viewBox: "0 0 116 100", "aria-hidden": "true" },
-    h("path.shell", { d: "M8 8h100v68H84v12H32V76H8z" }), h("rect.led", { x: 16, y: 14, width: 14, height: 8, rx: 2 }), h("rect.led.b", { x: 86, y: 14, width: 14, height: 8, rx: 2 }),
+    h("path.shell", { d: "M14 6h88a6 6 0 0 1 6 6v58a6 6 0 0 1-6 6H84v12H32V76H14a6 6 0 0 1-6-6V12a6 6 0 0 1 6-6z" }), h("rect.led", { x: 16, y: 14, width: 14, height: 8, rx: 2 }), h("rect.led.b", { x: 86, y: 14, width: 14, height: 8, rx: 2 }),
     [0, 1, 2, 3, 4, 5, 6, 7].map((n) => h("path.pin", { d: `M${37 + n * 6} 15v14` })),
-    h("path.plug", { d: "M30 36h56v34H72v24H44V70H30z" }));
+    h("g.plug", {}, h("path", { d: "M30 36h56v34H72v30H44V70H30z" }), h("path", { d: "M30 62h56v8H72v30h-6V70H30z" })));
 }
-const fact = (k, v, mono) => v ? h("div", {}, h("dt", {}, k), h("dd" + (mono ? ".mono" : ""), {}, v)) : null;
+const fact = (k, v, mono, less) => v ? h("div" + (less ? ".less" : ""), {}, h("dt", {}, k), h("dd" + (mono ? ".mono" : ""), {}, v)) : null;
 let silentTimer, typingFor;
 function drawPort() {
   // Typing the port number must survive live updates.
   if (document.activeElement?.matches("#portnumber, #portlabel, #portip") && state.live?.session.id === typingFor && state.link.cable === typingFor) return;
   const link = state.link, live = state.live, s = link.cable && live?.session, box = $("#port");
   const d = s && live.device, elsewhere = s && s.network_id !== state.network, f = s?.findings, p = f?.primary;
-  let body;
-  const service = (action, label, busy) => h("button", { onclick: act(async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = busy; try { await api("service", { action }); } catch (err) { b.disabled = false; b.textContent = label; throw err; } }) }, label);
-  const stop = () => service("stop", t("Stop analyzer"), t("Stopping…"));
+  let body, buttons = [], edit = null;
+  const say2 = (title, ...text) => [h("h2", {}, title), h("p.soft", {}, text)], again = () => h("button", { onclick: act(() => api("reconnect", {})) }, t("Try now"));
+  const first = !away && !link.here && link.state !== "online" && link.state !== "stopped" && link.state !== "gone" && !state.sessions.length && state.networks.every((n) => !n.devices);
+  drawStatus(link); $("#count").textContent = state.devices.length || "";
+  if (first) return drawWelcome(link);
+  const now = () => h("span.state", {}, t("Connected now"));
+  const where = () => elsewhere && h("p", {}, t`Saved in the network ${live.network}, which received new devices when you plugged it in.`);
+  const details = () => [elsewhere ? h("button.main", { onclick: act(() => api(`session/${s.id}/move`, {})) }, t("Add to this network")) : h("button.main", { onclick: () => show(d.id) }, t("Open details"))];
   if (link.state === "stopped") {
-    body = [h("h2", {}, t("The analyzer is stopped")), h("p.soft", {}, link.here ? t("The Ethernet port of this Mac is in normal use and nothing is identified. The analyzer also starts again the next time you start Jackfield.") : t("The Pi's Ethernet port is in normal use and nothing is identified. The analyzer also starts again when the Pi reboots.")), service("start", t("Start analyzer"), t("Starting…"))];
+    body = say2(t("The analyzer is stopped"), link.here ? t("The Ethernet port of this Mac is in normal use and nothing is identified. The analyzer also starts again the next time you start Jackfield.") : t("The Pi's Ethernet port is in normal use and nothing is identified. The analyzer also starts again when the Pi reboots."));
+    buttons = [h("button.main", { onclick: service("start") }, t("Start analyzer"))];
   } else if (link.state === "gone" && away) {
-    body = [h("h2", {}, t("Your Mac does not answer")), h("p.soft", {}, t("It may be asleep or switched off, or Tailscale is not connected on this device. The page comes back by itself."))];
+    body = say2(t("Your Mac does not answer"), t("It may be asleep or switched off, or Tailscale is not connected on this device. The page comes back by itself."));
   } else if (link.state === "gone") {
-    body = [h("h2", {}, t("The control center on this Mac does not answer")), h("p.soft", {}, t("Your devices and map are saved on this Mac. What you see below is from the last contact and cannot be changed until the control center runs again. Start it with ./jackfield in its folder."))];
+    body = say2(t("The control center on this Mac does not answer"), t("Your devices and map are saved on this Mac. What you see below is from the last contact and cannot be changed until the control center runs again. Start it with ./jackfield in its folder."));
   } else if (link.state !== "online") {
     body = [h("h2", {}, link.state === "connecting" ? t("Connecting to the analyzer…") : link.here ? t("The Ethernet port of this Mac is not available") : t("The Pi is not reachable")),
       link.here && known(link.detail) && h("p", {}, say(link.detail)),
-      h("p.soft", {}, t("Your devices and map are saved on this Mac, so you can go on viewing and editing them. The analyzer only identifies new devices. "), link.state === "offline" && h("button.link", { onclick: act(() => api("reconnect", {})) }, t("Try now")))];
+      h("p.soft", {}, t("Your devices and map are saved on this Mac, so you can go on viewing and editing them. The analyzer only identifies new devices. "))];
+    buttons = [link.state === "offline" && again(), !away && h("button", { onclick: () => go("setup") }, t("Setup"))];
   } else if (link.cable && !s) {
-    body = [h("h2", {}, t("A device is connected")), h("p.soft", {}, t("Its network was deleted. Unplug the cable and plug it in again to identify the device in this network.")), stop()];
+    body = say2(t("A device is connected"), t("Its network was deleted. Unplug the cable and plug it in again to identify the device in this network."));
   } else if (!s) {
-    body = [h("h2", {}, t("No cable")), h("p.soft", {}, link.here ? t("Connect this Mac to a device with an Ethernet cable to identify it.") : t("Plug the Pi into a device with an Ethernet cable to identify it.")), stop()];
+    body = say2(t("No cable"), link.here ? t("Connect this Mac to a device with an Ethernet cable to identify it.") : t("Plug the Pi into a device with an Ethernet cable to identify it."));
   } else if (s.kind === "main_lan") {
-    body = [h("h2", {}, t("This cable leads to your main LAN")), h("p.soft", {}, link.here ? t("This Mac is on that network already, so nothing on it is analyzed or saved.") : t("The Pi reports over that network, so nothing on it is analyzed or saved.")), stop()];
+    body = say2(t("This cable leads to your main LAN"), link.here ? t("This Mac is on that network already, so nothing on it is analyzed or saved.") : t("The Pi reports over that network, so nothing on it is analyzed or saved."));
   } else if (!d) {
     const left = s.started * 1000 + 20000 - Date.now(), silent = left <= 0;
     clearTimeout(silentTimer); if (!silent) silentTimer = setTimeout(drawPort, left + 50);
-    body = [h("h2", {}, silent ? t("The link is up, but nothing answers") : t("Cable connected, waiting for the device to speak")),
-      h("p.soft", {}, silent ? t("This is probably an unmanaged switch or hub with nothing else plugged in. It could also be a device that is asleep or still starting. Plug a device into the switch and it will show up here.") : t("Most devices answer within a few seconds. One that is still starting up takes longer.")), stop()];
+    body = say2(silent ? t("The link is up, but nothing answers") : t("Cable connected, waiting for the device to speak"),
+      silent ? t("This is probably an unmanaged switch or hub with nothing else plugged in. It could also be a device that is asleep or still starting. Plug a device into the switch and it will show up here.") : t("Most devices answer within a few seconds. One that is still starting up takes longer."));
   } else if (!p) {
     const n = f.unmanaged?.length || 0;
-    body = [h("h2", {}, nameOf(d)),
+    buttons = details();
+    body = [now(), h("h2", {}, nameOf(d)),
       h("p.soft", {}, t`${n} separate devices answer through this one cable, and no switch or router introduces itself. `, d.facts.half_duplex && t("The link is half duplex, which suggests a hub.")),
       h("dl.facts", {}, fact(t("Behind it"), f.others.map((o) => o.hostname || o.vendor || o.mac).slice(0, 6).join(", ") + (f.others.length > 6 ? t` and ${f.others.length - 6} more` : "")), fact(t("Link"), say(s.speed))),
-      elsewhere && h("p", {}, t`Saved in the network ${live.network}, which received new devices when you plugged it in.`),
-      h("div.row", { style: "margin-top:16px" }, elsewhere ? h("button.main", { onclick: act(() => api(`session/${s.id}/move`, {})) }, t("Add to this network")) : h("button.main", { onclick: () => show(d.id) }, t("Open details")), stop())];
+      where()];
   } else {
     const lent = lentIp(p), port = d.port_list.find((x) => x.id === s.port_id), fresh = port?.first_seen >= s.started && d.port_list.filter((x) => x.mac).length > 1;
     const portField = (key) => ({ onfocus: () => (typingFor = s.id), onkeydown: (e) => e.key === "Enter" && e.target.blur(), onblur: () => (typingFor = null),
       onchange: act(async (e) => { typingFor = null; try { await api(`session/${s.id}/port`, { [key]: e.target.value }); } finally { await refresh(); } }) });
-    const number = h("input", { id: "portnumber", value: port?.number || "", type: "number", min: 1, placeholder: t("not set"), style: "width:90px", ...portField("number") }), label = h("input", { id: "portlabel", value: port?.label || "", maxlength: 20, placeholder: "WAN…", style: "width:110px", ...portField("label") });
+    const number = h("input", { id: "portnumber", value: port?.number || "", type: "number", min: 1, placeholder: t("not set"), style: "width:112px", ...portField("number") }), label = h("input", { id: "portlabel", value: port?.label || "", maxlength: 20, placeholder: "WAN…", style: "width:110px", ...portField("label") });
     const lentOnly = lent && (p.ip === lent || p.ip?.startsWith("fe80:")), at = port || d.port_list.find((x) => x.mac === p.mac) || (d.port_list.length === 1 ? d.port_list[0] : null), canSet = at && !at.uplinks, savedIp = at?.ip || (lentOnly ? "" : p.ip) || "";
     const ipNow = lentOnly ? t`${lent} (lent by the analyzer)` : savedIp && canSet ? "" : savedIp || t("none yet");
     const ip = h("input.mono", { id: "portip", value: savedIp, maxlength: 45, placeholder: t("not known"), style: "width:160px", onfocus: () => (typingFor = s.id), onkeydown: (e) => e.key === "Enter" && e.target.blur(), onblur: () => (typingFor = null),
       onchange: act(async (e) => { typingFor = null; try { await api(`port/${at.id}`, { ip: e.target.value }); } finally { await refresh(); } }) });
-    body = [h("div.row", {}, h("h2", {}, nameOf(d)), isGuess(d) && h("span.soft", {}, t`AI guess, ${t(d.guess.confidence)} confidence`), d.guess_state === "working" && h("span.soft", {}, t("AI is thinking…"))),
-      h("dl.facts", {}, fact(t("IP address"), ipNow, true), fact(t("MAC address"), port?.mac || p.mac, true), fact(t("Vendor"), p.vendor || (p.random_mac ? t("none (random address)") : t("unknown"))), fact(t("Hostname"), p.hostname), fact(t("Link"), say(s.speed)),
-        fact(t("Behind it"), f.others.length && t`${devices(f.others.length)} more`), fact(t("Identified in"), f.first_mac_ms != null && t`${num(f.first_mac_ms / 1000)} s`)),
-      h("div.row", { style: "margin-top:12px" }, canSet && h("label.row", { style: "margin:0" }, t("IP address"), ip), canSet && at.found_ip && at.found_ip !== at.ip && h("button.link", { onclick: act(() => api(`port/${at.id}`, { ip: "" })) }, t`Back to the recorded ${at.found_ip}`), h("label.row", { style: "margin:0" }, t("Port number"), number), h("label.row", { style: "margin:0" }, t("Label"), label), port?.name && h("span.soft", {}, t`The device calls it ${port.name}.`),
-        fresh && h("span.soft", {}, t("New port, added to this device.")), fresh && port.mac === p.mac && port.mac !== d.mac && h("button.link", { onclick: act(() => api(`port/${port.id}/separate`, {})) }, t("It is a different device"))),
-      elsewhere && h("p", {}, t`Saved in the network ${live.network}, which received new devices when you plugged it in.`),
-      h("div.row", { style: "margin-top:16px" }, elsewhere ? h("button.main", { onclick: act(() => api(`session/${s.id}/move`, {})) }, t("Add to this network")) : h("button.main", { onclick: () => show(d.id) }, t("Open details")), h("button", { onclick: act(async () => { await api("again", {}); toast("Asking the device again."); }) }, t("Ask again")), stop())];
+    body = [now(), h("div.row", {}, h("h2", {}, nameOf(d)), isGuess(d) && h("span.badge", {}, t`AI guess, ${t(d.guess.confidence)} confidence`), d.guess_state === "working" && h("span.soft", {}, t("AI is thinking…"))),
+      h("dl.facts", {}, h(canSet && !ipNow ? "div.twice" : "div", {}, h("dt", {}, t("IP address")), h("dd.mono", {}, ipNow || savedIp || t("none yet"))), fact(t("MAC address"), port?.mac || p.mac, true), fact(t("Vendor"), p.vendor || (p.random_mac ? t("none (random address)") : t("unknown"))), fact(t("Hostname"), p.hostname, false, true), fact(t("Link"), say(s.speed), false, true),
+        fact(t("Behind it"), f.others.length && t`${devices(f.others.length)} more`), fact(t("Identified in"), f.first_mac_ms != null && t`${num(f.first_mac_ms / 1000)} s`, false, true)), where()];
+    buttons = [...details(), h("button", { onclick: act(async () => { await api("again", {}); toast(t("Asking the device again.")); }) }, t("Ask again"))];
+    edit = h("div.edit", {}, h("label", {}, t("Port number"), number), h("label", {}, t("Label"), label), canSet && h("label", {}, t("IP address"), ip), canSet && at.found_ip && at.found_ip !== at.ip && h("button.link", { onclick: act(() => api(`port/${at.id}`, { ip: "" })) }, t`Back to the recorded ${at.found_ip}`), port?.name && h("span.soft", {}, t`The device calls it ${port.name}.`),
+      fresh && h("span.soft", {}, t("New port, added to this device.")), fresh && port.mac === p.mac && port.mac !== d.mac && h("button.link", { onclick: act(() => api(`port/${port.id}/separate`, {})) }, t("It is a different device")));
   }
   box.className = s && link.state === "online" ? "live" : "";
   const target = state.recording !== state.network && state.networks.find((n) => n.id === state.recording);
-  box.replaceChildren(jack(), h("div", {}, body, target && link.state !== "gone" && h("p.soft", {}, t`New devices are saved in ${target.name}.`, " ", h("button.link", { onclick: act(recordHere) }, t("Save them here instead")))));
-  drawStatus(link);
+  box.replaceChildren(...[h("div.now", {}, h("div.socket", {}, jack()), h("div.what", {}, body, target && link.state !== "gone" && h("p.soft", {}, t`New devices are saved in ${target.name}.`, " ", h("button.link", { onclick: act(recordHere) }, t("Save them here instead")))), buttons.some(Boolean) && h("div.do", {}, buttons)), edit].filter(Boolean));
+}
+const service = (action) => act(async (e) => { const b = e.currentTarget; b.disabled = true; try { await api("service", { action }); } catch (err) { b.disabled = false; throw err; } });
+// Nothing is set up yet: the one question to begin with.
+function drawWelcome(link) {
+  const choose = (probe) => () => { wanted = probe; drawnSetup = false; go("setup"); };
+  $("#port").className = "";
+  $("#port").replaceChildren(h("div.welcome", {}, h("h2", {}, t("What will you plug your devices into?")), h("p.soft", {}, t("Jackfield identifies whatever is at the other end of an Ethernet cable. Choose where that cable goes. You can change it later in Setup.")),
+    h("div.choice", {}, document.documentElement.dataset.system !== "windows" && h("button", { onclick: choose("mac") }, ui("laptop"), h("strong", {}, t("This Mac")), h("span.soft", {}, t("The quickest way. It needs an Ethernet port or a USB-Ethernet adapter, and Wi-Fi for the Mac itself."))),
+      h("button", { onclick: choose("pi") }, ui("chip"), h("strong", {}, t("A Raspberry Pi")), h("span.soft", {}, t("Carry it from device to device while the Mac stays where it is. It needs Wi-Fi and SSH.")))),
+    h("p.soft", { style: "margin-top:16px" }, t`Is the analyzer on ${link.host} already? `, h("button.link", { onclick: act(() => api("reconnect", {})) }, t("Try now")))));
 }
 // The error itself stays out of the way until someone clicks on "Pi offline".
 const CAUSES = [[/host is down|timed out|no route|unreachable/i, "The Pi does not answer. It may be switched off, still starting, or not on the Wi-Fi."], [/could not resolve/i, "The Mac cannot find the Pi under this name."], [/refused/i, "The Pi is on, but does not accept SSH connections."],
@@ -144,11 +175,13 @@ const CAUSES = [[/host is down|timed out|no route|unreachable/i, "The Pi does no
 function drawStatus(link) {
   const on = link.here ? t("on this Mac") : t`on ${link.host}`;
   const [label, note] = { online: [t("Analyzer running"), on], stopped: [t("Analyzer stopped"), on], connecting: [t("Connecting"), link.here ? "" : t`to ${link.host}`], gone: [away ? t("Your Mac does not answer") : t("Control center stopped")] }[link.state] || [link.here ? t("No Ethernet port") : t("Pi offline")];
-  const off = link.state === "offline" || link.state === "gone", pi = $("#pi"), why = $("#why"), old = pi.querySelector(".pill");
-  pi.className = off ? "offline" : link.state;
-  if (!old || old.textContent !== label + (note || "") || (old.tagName === "BUTTON") !== off) {
-    const pill = off ? h("button.pill", { "aria-expanded": String(!why.hidden), "aria-controls": "why", title: t("Show the cause"), onclick: () => { why.hidden = !why.hidden; $("#pi .pill").setAttribute("aria-expanded", String(!why.hidden)); } }, h("strong", {}, label)) : h("span.pill", {}, h("strong", {}, label), h("span", {}, note));
-    old ? old.replaceWith(pill) : pi.prepend(pill);
+  const off = link.state === "offline" || link.state === "gone", pi = $("#pi"), why = $("#why"), key = JSON.stringify([label, note, off, lang]);
+  pi.className = document.body.dataset.link = off ? "offline" : link.state;
+  if (pi.dataset.key !== key) {
+    pi.dataset.key = key; pi.querySelector(".box")?.remove();
+    const text = [h("strong", {}, label), note && h("span", {}, note)].filter(Boolean), power = { online: "stop", stopped: "start" }[link.state], tip = power === "stop" ? t("Stop analyzer") : t("Start analyzer");
+    pi.prepend(h("div.box", {}, off ? h("button.pill", { "aria-expanded": String(!why.hidden), "aria-controls": "why", title: t("Show the cause"), onclick: () => { why.hidden = !why.hidden; $("#pi .pill").setAttribute("aria-expanded", String(!why.hidden)); } }, text) : h("div.pill", {}, text),
+      power && h("button.power", { title: tip, "aria-label": tip, onclick: service(power) }, ui("power"))));
   }
   if (!off) return closeWhy();
   // Some errors come from the Mac's own program and say everything already.
@@ -162,10 +195,10 @@ addEventListener("pointerdown", (e) => { if (!$("#pi").contains(e.target)) close
 const recordHere = async () => { await api(`network/${state.network}/record`, {}); closeMenu(); await refresh(); };
 function drawNetwork() {
   const n = state.networks.find((x) => x.id === state.network);
-  $("#network").textContent = `${n.name} ▾`;
+  $("#network span").textContent = n.name;
   if (!$("#menu").hidden && !$("#menu").querySelector("form")) drawMenu();
 }
-function closeMenu() { $("#menu").hidden = true; $("#network").setAttribute("aria-expanded", "false"); }
+function closeMenu() { document.body.classList.contains("drawer") || ($("#shade").hidden = true); $("#menu").hidden = true; $("#network").setAttribute("aria-expanded", "false"); }
 function drawMenu() {
   const n = state.networks.find((x) => x.id === state.network), menu = $("#menu");
   const item = (label, onclick, extra = "") => h("button.item" + extra, { onclick }, label);
@@ -178,8 +211,8 @@ function drawMenu() {
   const file = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: act(async () => {
     let data; try { data = JSON.parse(await file.files[0].text()); } catch { throw new Error(t("This is not a saved network file.")); }
     await leave(() => api("network/import", data)); }) });
-  menu.replaceChildren(
-    h("div.list", {}, state.networks.map((x) => h("button.item", { "aria-current": x.id === n.id ? "true" : null, onclick: act(() => leave(() => api(`network/${x.id}/open`, {}))) }, h("span", {}, x.name), h("span.soft", {}, devices(x.devices), state.recording !== state.network && x.id === state.recording && `, ${t("receives new devices")}`)))),
+  menu.replaceChildren(...[
+    h("div.nets", {}, state.networks.map((x) => h("button.item", { "aria-current": x.id === n.id ? "true" : null, onclick: act(() => leave(() => api(`network/${x.id}/open`, {}))) }, h("span", {}, x.name), h("span.soft", {}, devices(x.devices), state.recording !== state.network && x.id === state.recording && `, ${t("receives new devices")}`)))),
     state.recording !== n.id && item(t("Save new devices here"), act(recordHere)),
     item(t("New network…"), () => ask(t("Name of the new network"), "", t("Create"), "network")),
     item(t("Rename…"), () => ask(t("New name"), n.name, t("Rename"), `network/${n.id}/rename`)),
@@ -187,31 +220,60 @@ function drawMenu() {
     item(t("Save to a file"), act(async () => { const data = await api(`network/${n.id}/export`); saveFile(`${fileName(n.name)}.json`, JSON.stringify(data, null, 1), "application/json"); closeMenu(); })),
     item(t("Open a file…"), () => file.click()), file,
     item(t("Delete…"), () => menu.replaceChildren(h("form", { onsubmit: act(async (e) => { e.preventDefault(); await leave(() => api(`network/${n.id}/delete`, {})); }) }, h("p", {}, t`Delete ${n.name} with its ${devices(n.devices)}, map and history? This cannot be undone.`), h("div.row", {}, h("button.danger", {}, t("Delete network")), h("button", { type: "button", onclick: drawMenu }, t("Cancel"))))), ".danger"),
-    h("p.soft", {}, t("Changes are saved as you make them.")));
+    h("p.soft", {}, t("Changes are saved as you make them."))].filter(Boolean));
 }
-$("#network").addEventListener("click", () => { if (!$("#menu").hidden) return closeMenu(); $("#menu").hidden = false; $("#network").setAttribute("aria-expanded", "true"); drawMenu(); });
+const narrow = matchMedia("(max-width: 760px)");
+$("#network").addEventListener("click", () => { if (!$("#menu").hidden) return closeMenu(); $("#menu").hidden = false; if (narrow.matches) { drawer(false); $("#shade").hidden = false; } $("#network").setAttribute("aria-expanded", "true"); drawMenu(); });
 addEventListener("pointerdown", (e) => { if (!$("#menu").contains(e.target) && !$("#network").contains(e.target)) closeMenu(); });
 
 // ------------------------------------------------------------ devices
 // Marking text in a row, to copy it, is not a click on the row.
 const opens = (go) => () => { if (getSelection().isCollapsed) go(); };
+const seenNow = (d) => state.link.state === "online" && !!state.link.cable && state.live?.device?.id === d.id && state.live.session.id === state.link.cable;
+// Everything that is known of a device, to search in. A MAC address is found in any way of writing it.
+const plain = (x) => x.toLowerCase().replace(/[:\-.]/g, "");
+const wordsOf = (d) => [nameOf(d), d.model, d.room, d.notes, d.mac, typeName(typeOf(d)), d.guess?.manufacturer, d.guess?.model, d.facts.vendor, d.facts.hostname, d.address?.ip, ...(d.address?.more || []).map((x) => x.ip), ...d.port_list.flatMap((p) => [p.mac, p.ip, p.label, p.name])].filter(Boolean).join("\n").toLowerCase();
+function matching(list) {
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length ? list.filter((d) => { const all = wordsOf(d), bare = plain(all); return words.every((w) => all.includes(w) || (/^[\da-f:.-]{4,}$/.test(w) && (/[a-f:-]/.test(w) || /^\d{6,}$/.test(w)) && bare.includes(plain(w)))); }) : list;
+}
+// The sockets of a device as on its case: filled with the color of the cable that is in it.
+const SOCKET = "M1.500 1.500h17v11h-4v4h-9v-4h-4z", SHOWN = 24;
+function strip(d) {
+  const list = [...d.port_list].sort(byNumber), live = seenNow(d) && state.live.session.port_id;
+  return h("div.strip", {}, list.slice(0, SHOWN).map((p) => { const text = `${portTitle(p)}: ${p.peer_id ? `→ ${peerText(p)}` : isWifi(p) ? t("wireless") : t("not connected")}`;
+    return h("button" + (p.peer_id ? ".in" : "") + (live === p.id ? ".live" : ""), { title: text, "aria-label": text, style: p.peer_id ? `--c:${colorOf(portAt(p.peer_id) && (p.color || ""))}` : null, onclick: (e) => { e.stopPropagation(); portForm(p.id); } }, h("svg", { viewBox: "0 0 20 18", "aria-hidden": "true" }, h("path", { d: SOCKET }))); }),
+    list.length > SHOWN && h("small", {}, `+${list.length - SHOWN}`));
+}
+const about = (d) => [typeOf(d) !== "unknown" && typeName(typeOf(d)), d.model || d.guess?.model || d.facts.vendor].filter(Boolean).join(", ");
 function drawDevices() {
-  const by = { seen: (a, b) => (b.last_seen || 0) - (a.last_seen || 0), name: (a, b) => nameOf(a).localeCompare(nameOf(b)), room: (a, b) => (a.room || "~").localeCompare(b.room || "~") };
-  const list = [...state.devices].sort(by[sort]);
-  const pick = h("select", { "aria-label": t("Sort by"), style: "width:auto", onchange: (e) => { sort = e.target.value; draw(); } }, Object.entries({ seen: t("Last seen first"), name: t("By name"), room: t("By room") }).map(([v, t]) => h("option", { value: v, selected: v === sort }, t)));
-  return [h("div.bar", {}, h("h2", {}, t`Devices (${list.length})`), h("div.row", {}, pick, h("button", { onclick: () => addForm("switch") }, t("Add switch")), h("button", { onclick: () => addForm("") }, t("Add device")))),
-    list.length ? h("div.scroll", {}, h("table", {}, h("thead", {}, h("tr", {}, [t("Device"), t("IP address"), t("MAC address"), t("Vendor"), t("Room"), t("Last seen")].map((t) => h("th", {}, t)))),
-      h("tbody", {}, list.map((d) => [h("tr.open" + (isFolded(d) ? "" : ".parent"), { onclick: opens(() => show(d.id)) }, h("td", {}, h("div.name", {}, icon(d), h("button.link" + (isGuess(d) ? ".guess" : ""), { style: "color:inherit;text-decoration:none;text-align:left" }, nameOf(d))), d.port_list.length > 4 && h("button.link", { style: "font-size:13px", "aria-expanded": String(!isFolded(d)), onclick: (e) => { e.stopPropagation(); folded.set(d.id, !isFolded(d)); draw(); } }, isFolded(d) ? t`Show ${ports(d.port_list.length)}` : t`Hide ${ports(d.port_list.length)}`), d.uplink_id && h("div", {}, h("small.soft", {}, `${nameOf(groupOf(d))}: ${d.active ? t("active") : t("reserve")}`)), d.guess_state === "working" && h("small.soft", {}, t("AI is thinking…")), state.suggestions[d.id] && h("div", {}, h("button.link", { style: "font-size:13px;text-align:left", onclick: (e) => { e.stopPropagation(); joinForm(d.id); } }, t`Is this a port of ${nameOf(state.devices.find((x) => x.id === state.suggestions[d.id]))}?`))),
-        h("td.mono", {}, withSide(d.address) || "–", moreIps(d.address).map((t) => h("div", {}, h("small.soft", {}, t)))), h("td.mono", {}, d.mac || "–"), h("td", {}, d.facts.vendor || "–"), h("td", {}, d.room || "–"), h("td", {}, when(d.last_seen))),
-        (isFolded(d) ? [] : [...d.port_list].sort(byNumber)).map((p, n, all) => h("tr.open.port" + (n === all.length - 1 ? ".last" : ""), { onclick: opens(() => portForm(p.id)) }, h("td", {}, h("div", {}, h("button.link", { style: "color:inherit;text-decoration:none;text-align:left" }, portTitle(p)))), h("td.mono", {}, portIp(d, p) || (p.side === "wan" ? h("small.soft", {}, t("not recorded")) : "")), h("td.mono", {}, macOf(d, p) || "–"), h("td", { colspan: 2 }, p.peer_id ? `→ ${peerText(p)}` : h("span.soft", {}, d.uplink_id ? t`in ${nameOf(groupOf(d))}` : isWifi(p) ? t("wireless") : t("not connected"))), h("td", {}, p.last_seen ? when(p.last_seen) : "–")))]))))
-      : h("div.empty", {}, t("Nothing identified yet. Connect the first device to the analyzer."))];
+  const by = { seen: (a, b) => seenNow(b) - seenNow(a) || (b.last_seen || 0) - (a.last_seen || 0), name: (a, b) => nameOf(a).localeCompare(nameOf(b)), room: (a, b) => (a.room || "\uffff").localeCompare(b.room || "\uffff") || nameOf(a).localeCompare(nameOf(b)) };
+  const rooms = [...new Set(state.devices.map((d) => d.room).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  if (room !== null && !rooms.includes(room)) room = null;
+  const list = matching(state.devices).filter((d) => room === null || d.room === room).sort(by[sort]);
+  const pick = h("select", { "aria-label": t("Sort by"), onchange: (e) => { sort = e.target.value; draw(); } }, Object.entries({ seen: t("Last seen first"), name: t("By name"), room: t("By room") }).map(([v, t]) => h("option", { value: v, selected: v === sort }, t)));
+  const chip = (value, label) => h("button", { "aria-pressed": String(room === value), onclick: () => { room = value; draw(); } }, label);
+  const portRow = (d) => (p, n, all) => h("tr.open.port" + (n === all.length - 1 ? ".last" : ""), { onclick: opens(() => portForm(p.id)) }, h("td", {}, h("button.link", {}, portTitle(p))), h("td.mono", {}, portIp(d, p) || (p.side === "wan" ? h("small.soft", {}, t("not recorded")) : "")),
+    h("td", { colspan: 5 }, p.peer_id ? `→ ${peerText(p)}` : h("span.soft", {}, d.uplink_id ? t`in ${nameOf(groupOf(d))}` : isWifi(p) ? t("wireless") : t("not connected")), macOf(d, p) && d.port_list.length > 1 && h("span.mono.soft", {}, `  ${macOf(d, p)}`)));
+  const row = (d) => { const live = seenNow(d), other = state.suggestions[d.id] && state.devices.find((x) => x.id === state.suggestions[d.id]), folds = d.port_list.length > 0;
+    return [h("tr.open" + (isFolded(d) ? "" : ".unfolded"), { "data-device": d.id, "aria-selected": String(open === d.id), onclick: opens(() => show(d.id)) },
+      h("td", {}, h("div.name", {}, tile(d), h("div", {}, h("button.link" + (isGuess(d) ? ".guess" : ""), {}, nameOf(d)), live && h("small.narrow", {}, h("span.state", {}, t("Connected now"))), about(d) && h("small", {}, about(d)),
+        d.uplink_id && h("small", {}, `${nameOf(groupOf(d))}: ${d.active ? t("active") : t("reserve")}`), d.guess_state === "working" && h("small", {}, t("AI is thinking…")), other && h("button.link", { onclick: (e) => { e.stopPropagation(); joinForm(d.id); } }, t`Is this a port of ${nameOf(other)}?`)))),
+      h("td.mono", {}, withSide(d.address) || "–", moreIps(d.address).map((t) => h("div", {}, h("small.soft", {}, t)))), h("td.ports", {}, strip(d)), h("td.mono.mac", {}, d.mac || "–"), h("td.room", {}, d.room || "–"), h("td.when", { title: when(d.last_seen) }, live ? h("span.state", {}, t("Connected now")) : lately(d.last_seen)),
+      h("td.fold", {}, folds && h("button.round", { "aria-expanded": String(!isFolded(d)), "aria-label": isFolded(d) ? t`Show ${ports(d.port_list.length)}` : t`Hide ${ports(d.port_list.length)}`, title: isFolded(d) ? t`Show ${ports(d.port_list.length)}` : t`Hide ${ports(d.port_list.length)}`, onclick: (e) => { e.stopPropagation(); folded.set(d.id, !isFolded(d)); draw(); } }, ui("down")))),
+      (isFolded(d) ? [] : [...d.port_list].sort(byNumber)).map(portRow(d))]; };
+  if (!state.devices.length) return [h("div.empty", {}, t("Nothing identified yet. Connect the first device to the analyzer."))];
+  return [h("div.bar", {}, rooms.length > 1 ? h("div.chips", { role: "group", "aria-label": t("Room") }, chip(null, t("All rooms")), rooms.map((r) => chip(r, r))) : h("span"), pick),
+    list.length ? h("div.scroll", {}, h("table.devices", {}, h("thead", {}, h("tr", {}, [["", t("Device")], ["", t("IP address")], ["ports", t("Ports")], ["mac", t("MAC address")], ["room", t("Room")], ["when", t("Last seen")], ["fold", ""]].map(([c, x]) => h("th" + (c && `.${c}`), {}, x)))),
+      h("tbody", {}, list.map((d, n) => [sort === "room" && room === null && (!n || list[n - 1].room !== d.room) && h("tr.group", {}, h("td", { colspan: 7 }, d.room || t("No room"))), row(d)]))))
+      : h("div.empty", {}, h("p", {}, find ? t`Nothing found for ${find}.` : t("No devices here.")), h("button", { onclick: () => { room = null; setFind(""); } }, t("Show all devices")))];
 }
 // Cable colors that can be told apart in the light and the dark theme. The first is the usual one.
 const COLORS = { "": ["#0b6b57", "#54c9a9", "Green"], blue: ["#1f63d0", "#74a7ff", "Blue"], red: ["#c62828", "#ff7a70", "Red"], orange: ["#d96b00", "#ffa24d", "Orange"], yellow: ["#c09a00", "#f0d24a", "Yellow"],
   purple: ["#7b3fc4", "#bd93ff", "Purple"], pink: ["#cf3d8c", "#ff8ac4", "Pink"], grey: ["#75827d", "#a3b0ab", "Grey"] };
 const colorOf = (c) => { const [light, dark] = COLORS[c] || COLORS[""]; return `light-dark(${light},${dark})`; };
 const byNumber = (a, b) => Number(a.number) - Number(b.number);
-const folded = new Map(), isFolded = (d) => folded.get(d.id) ?? d.port_list.length > 8;
+const folded = new Map(), isFolded = (d) => folded.get(d.id) ?? true;
 const groupOf = (d) => state.uplinks.find((g) => g.id === d.uplink_id);
 const portAt = (id) => { for (const d of [...state.devices, ...state.uplinks]) for (const p of d.port_list) if (p.id === id) return { d, p }; return null; };
 const peerText = (p) => { const at = portAt(p.peer_id); return at ? t`${nameOf(at.d)}, port ${shortPort(at.p)}` : ""; };
@@ -224,8 +286,9 @@ const others = (d) => state.devices.filter((x) => x.id !== d?.id).sort((a, b) =>
 // What a cable can go to: also an uplink group, but not the one a router belongs to, nor the routers in it.
 const reachable = (d) => [...state.uplinks.filter((g) => g.id !== d?.id && g.id !== d?.uplink_id), ...others(d).filter((x) => x.uplink_id !== d?.id)];
 const isSwitch = (d) => ["switch", "hub", "router", "access point", "voip gateway"].includes(typeOf(d)) || !!d.ports;
-function openPanel(...kids) { open = null; $("#panel").hidden = false; $("#panel").classList.remove("wide"); $("#panel").replaceChildren(...kids.flat(9).filter(Boolean)); $("#panel").scrollTop = 0; $("#panel").querySelector("input,textarea")?.focus(); }
-const heading = (title) => h("div.bar", {}, h("h2", {}, title), h("button", { type: "button", onclick: hide }, t("Close")));
+function openPanel(...kids) { open = null; marked(); $("#panel").hidden = false; $("#panel").classList.remove("wide"); $("#panel").replaceChildren(...kids.flat(9).filter(Boolean)); $("#panel").scrollTop = 0; $("#panel").querySelector("input,textarea")?.focus(); }
+const heading = (title) => h("div.bar", {}, h("h2", {}, title), closer());
+const closer = () => h("button.round", { type: "button", onclick: hide, "aria-label": t("Close"), title: t("Close") }, ui("close"));
 
 function addForm(kind) {
   const v = { type: kind, name: "", model: "", ports: "", mac: "", room: "", notes: "", parent_id: "" }, sw = kind === "switch";
@@ -252,12 +315,13 @@ function contextForm() {
   const box = h("textarea", { rows: 14, maxlength: 20000, placeholder: t("For example: This is a restaurant. Two TP-Link switches: one behind the bar, one in the office. The MikroTik belongs to the internet provider. All cameras are Hikvision.") });
   box.value = state.context;
   const save = async () => { await api(`network/${id}/context`, { context: box.value }); };
-  openPanel(heading(t("AI context")), h("p", {}, t`Tell the AI what you know about ${n.name}. It reads this with every guess in this network.`),
+  openPanel(heading(t("Notes for the AI")), h("p", {}, t`Tell the AI what you know about ${n.name}. It reads this with every guess in this network.`),
     h("label", {}, t("Context"), box), h("p.hint", {}, t("What concerns a single device goes into that device's notes. The text is sent to the AI provider chosen in Setup.")),
     h("div.row", {}, h("button.main", { onclick: act(async () => { await save(); toast("Saved. It is used from the next guess on."); }) }, t("Save")),
       asks > 0 && h("button", { onclick: act(async () => { await save(); await api(`network/${id}/guess`, {}); toast(t`Saved. The AI is looking at ${devices(asks)} again.`); }) }, t`Save and guess ${devices(asks)} again`)));
 }
-$("#context").addEventListener("click", () => state && contextForm());
+$("#context").addEventListener("click", () => { if (state) { drawer(false); contextForm(); } });
+$("#ask").addEventListener("click", () => { if (state) { drawer(false); talkForm(); } });
 
 const nextNumber = (d) => { const used = d.port_list.map((p) => Number(p.number)); let n = 1; while (used.includes(n)) n++; return n; };
 
@@ -278,7 +342,7 @@ function talkForm() {
   const box = h("textarea", { rows: 3, maxlength: 4000, "aria-label": t("Your question"), placeholder: t("For example: What happens if the TL-SG108 fails?") });
   const send = act(async (e) => { e?.preventDefault(); const text = box.value.trim(); if (!text) return box.focus(); await talkTo({ text }); box.value = ""; });
   box.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(e); });
-  openPanel(heading(t("Ask the AI about this network")), h("p.hint", {}, t("It reads the map with all devices, ports, addresses, notes and the AI context, which go to the AI provider chosen in Setup. It only advises and changes nothing.")),
+  openPanel(heading(t("Ask the AI about this network")), h("p.hint", {}, t("It reads the map with all devices, ports, addresses, notes and your notes for the AI, which go to the AI provider chosen in Setup. It only advises and changes nothing.")),
     h("div", { id: "talk", "aria-live": "polite" }), h("form", { onsubmit: send }, h("label", {}, t("Your question"), box), h("div.row", { id: "talkbuttons" })));
   $("#panel").classList.add("wide"); drawTalk();
 }
@@ -508,7 +572,8 @@ const portIpField = (d, p, label, done) => !d.members && !p.uplinks && ipField(l
 
 // ------------------------------------------------------------ details panel
 function show(id) { if (state.uplinks.some((g) => g.id === id)) return uplinkForm(id); open = id; drawPanel(true); }
-function hide() { open = null; $("#panel").hidden = true; setTimeout(renew, 300); }
+const marked = () => document.querySelectorAll("[data-device]").forEach((e) => e.setAttribute("aria-selected", String(Number(e.dataset.device) === open)));
+function hide() { open = null; marked(); $("#panel").hidden = true; setTimeout(renew, 300); }
 function drawPanel(fresh) {
   const panel = $("#panel"), d = state.devices.find((x) => x.id === open);
   if (!d) return hide();
@@ -522,10 +587,14 @@ function drawPanel(fresh) {
   const last = state.sessions.find((s) => s.device_id === d.id), mine = new Set([d.mac, ...d.port_list.map((x) => x.mac)]), behind = (last?.findings?.others || []).filter((o) => !mine.has(o.mac));
   const text = (v) => (v == null || v === "" ? null : typeof v !== "object" ? String(v) : Array.isArray(v) ? v.map(text).join(", ") : Object.entries(v).map(([k, x]) => `${k}: ${text(x)}`).join("\n"));
   const line = (k, v, mono) => (v = text(v)) && [h("dt", {}, k), h("dd" + (mono ? ".mono" : ""), { style: "white-space:pre-wrap" }, v)];
-  panel.hidden = false; panel.classList.remove("wide");
+  const at = panel.dataset.at === `${d.id} ${tab}` ? panel.scrollTop : 0, tabs = { about: t("Overview"), ports: d.cards ? t("Network cards") : t("Ports and addresses"), found: t("Recorded") };
+  const sheet = (key, ...kids) => tab === key && kids;
+  panel.hidden = false; panel.classList.remove("wide"); marked();
   panel.replaceChildren(...[
-    h("div.bar", {}, h("div.name", {}, icon(d), h("h2", {}, nameOf(d))), h("button", { onclick: hide, "aria-label": t("Close") }, t("Close"))),
-    others(d).length > 0 && h("p", {}, h("button", { onclick: () => joinForm(d.id) }, state.suggestions[d.id] ? t`Is this a port of ${nameOf(state.devices.find((x) => x.id === state.suggestions[d.id]))}?` : t("This is a port of another device…"))),
+    h("div.head", {}, h("div.bar", {}, h("div.name", {}, tile(d), h("div", {}, h("h2", {}, nameOf(d)), h("small", {}, seenNow(d) ? h("span.state", {}, t("Connected now")) : about(d)))), closer()),
+      h("div.tabs", { role: "tablist" }, Object.entries(tabs).map(([key, label]) => h("button", { type: "button", role: "tab", "aria-selected": String(key === tab), onclick: () => { tab = key; drawPanel(true); } }, label)))),
+    sheet("about",
+    state.suggestions[d.id] && h("p", {}, h("button", { onclick: () => joinForm(d.id) }, t`Is this a port of ${nameOf(state.devices.find((x) => x.id === state.suggestions[d.id]))}?`)),
     d.uplink_id && h("div.ai", {}, h("p", {}, h("strong", {}, d.active ? t("The active router") : t("A reserve router")), t(" of "), h("button.link", { onclick: () => uplinkForm(d.uplink_id) }, nameOf(groupOf(d))), "."),
       !d.active && h("button.main", { onclick: activate(d.uplink_id, d) }, t("Make active"))),
     aiBox(d),
@@ -533,20 +602,23 @@ function drawPanel(fresh) {
     h("label", {}, t("Type"), h("select", { onchange: save("type") }, h("option", { value: "" }, d.guess ? t`as guessed (${typeName(d.guess.type)})` : t("not set")), state.types.map((t) => h("option", { value: t, selected: t === d.type }, typeName(t))))),
     h("label", {}, t("Notes for you and the AI"), notes),
     field(t("Room"), "room", { list: "rooms" }), h("datalist", { id: "rooms" }, rooms.map((r) => h("option", { value: r }))),
+    h("p", { style: "margin-top:28px" }, h("button.danger", { onclick: act(async () => { if (confirm(t`Delete ${nameOf(d)} and its notes? This cannot be undone.`)) { await api(`device/${d.id}/delete`, {}); hide(); } }) }, t("Delete device")))),
+    sheet("ports",
     d.cards ? cardFields(d) : addressFields(d),
     isSwitch(d) && [field(t("Number of ports"), "ports", { type: "number", min: 1, max: 256, placeholder: f.switch?.ports || f.neighbor?.ports || "", onchange: act(async (e) => { await api(`device/${d.id}`, { ports: e.target.value }); await refresh(); drawPanel(true); }) })],
     !d.cards && portGroup(d),
     (d.router || /mikrotik|routerboard/i.test([f.vendor, f.neighbor?.platform].join())) && routerBox(d),
     !d.cards && !d.first_seen && !f.unmanaged && field(t("MAC address"), "mac", { value: d.mac || "", placeholder: t("from the label, if there is one") }),
-    h("h3", {}, t("What the analyzer recorded")),
+    others(d).length > 0 && h("p", {}, h("button", { onclick: () => joinForm(d.id) }, t("This is a port of another device…")))),
+    sheet("found",
     d.first_seen && d.mac ? h("dl", {}, line(t("MAC address"), d.mac, true), line(t("Vendor"), f.vendor || (f.random_mac ? t("none, the address is random") : t("unknown"))), line(t("Hostname"), f.hostname),
       Object.entries(f.ips || {}).map(([ip, src], n) => [h("dt", {}, n ? "" : t("IP addresses")), h("dd", {}, h("span.mono", {}, ip), h("small.soft", {}, " " + (t(SOURCES[src] || src))))]),
       line(t("Neighbor data"), f.neighbor), line(t("Switch"), f.switch), line(t("Its network"), f.dhcp_server), line(t("Open ports"), f.open_ports), line(t("Web pages"), f.web), line(t("Banners"), f.banners), line("UPnP", f.upnp), line(t("Services"), f.services), line(t("Details"), f.mdns_details),
       line(t("DHCP class"), f.dhcp_vendor_class), line(t("DHCP options"), f.dhcp_fingerprint, true), line(t("First seen"), when(d.first_seen)), line(t("Last seen"), when(d.last_seen))) : d.facts.unmanaged ? h("p.soft", {}, [t("Assumed, because several devices answered through one cable. A switch like this has no address, so its brand and model cannot be detected."), f.link && t`Link: ${say(f.link)}.`, t`Last seen: ${when(d.last_seen)}.`].filter(Boolean).join(" ")) : h("p.soft", {}, t("Added by hand, never connected to the analyzer.")),
     behind.length ? [h("h3", {}, t`Seen behind it (${behind.length})`), behind.map((o) => { const known = state.devices.find((x) => x.mac === o.mac || x.port_list.some((y) => y.mac === o.mac));
       return h("p.row", { style: "margin:7px 0" }, h("span", { style: "flex:1;min-width:0" }, known ? nameOf(known) : o.hostname || o.vendor || t("Unknown"), h("br"), h("small.mono.soft", {}, [o.ip, o.mac].filter(Boolean).join("  "))),
-        known ? h("button", { onclick: () => show(known.id) }, t("Open")) : h("button", { onclick: act(async () => { await api(`session/${last.id}/adopt`, { mac: o.mac }); }) }, t("Add to map"))); })] : "",
-    h("p", { style: "margin-top:28px" }, h("button.danger", { onclick: act(async () => { if (confirm(t`Delete ${nameOf(d)} and its notes? This cannot be undone.`)) { await api(`device/${d.id}/delete`, {}); hide(); } }) }, t("Delete device")))].flat(9).filter(Boolean));
+        known ? h("button", { onclick: () => show(known.id) }, t("Open")) : h("button", { onclick: act(async () => { await api(`session/${last.id}/adopt`, { mac: o.mac }); }) }, t("Add to map"))); })] : "")].flat(9).filter(Boolean));
+  panel.dataset.at = `${d.id} ${tab}`; panel.scrollTop = at;
 }
 function aiBox(d) {
   const g = d.guess, busy = d.guess_state === "working", failed = d.guess_state.startsWith("failed: ") && say(d.guess_state.slice(8));
@@ -621,14 +693,14 @@ function drawMap() {
     g.addEventListener("pointerdown", (e) => { tapped = e.pointerType === "touch"; if (tapped) held = { g, p }; else drag(e, $("#map"), g, p, at, look); });
     g.addEventListener("click", (e) => { if (!tapped) return; const port = Number(e.target.closest("[data-port]")?.dataset.port); port ? portForm(port) : show(p.d.id); });
     return g; };
-  const css = `text{font:13px -apple-system,system-ui,sans-serif;fill:light-dark(#17211e,#e6ece9)}.h{font-weight:600}.g{font-weight:400;font-style:italic}.q{font:11px -apple-system,system-ui,sans-serif}.s{font-size:11px;fill:light-dark(#5a6864,#9aa8a3)}.m{font:11px ui-monospace,Menlo,monospace;fill:light-dark(#5a6864,#9aa8a3)}.b{fill:light-dark(#fff,#1c2220);stroke:light-dark(#b9c5c0,#46524e)}.n{cursor:grab}.t .b{stroke:light-dark(#0b6b57,#54c9a9);stroke-width:3}.d{stroke:light-dark(#b9c5c0,#46524e)}.w{fill:none;stroke:light-dark(#0b6b57,#54c9a9);stroke-width:1.6}.k{fill:none;stroke:transparent;stroke-width:12}.c{cursor:pointer}.c:hover .w{stroke-width:3}.o{fill:light-dark(#0b6b57,#54c9a9)}.r text,.r path{opacity:.6}.v{fill:none;stroke:light-dark(#8d9a95,#6d7a75);stroke-width:1.4}.p{cursor:pointer}.p rect{fill:transparent}.p:hover text,.p:focus text{fill:light-dark(#0b6b57,#54c9a9);font-weight:600}.i{fill:none;stroke:light-dark(#0b6b57,#54c9a9);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.held .b{stroke:light-dark(#0b6b57,#54c9a9);stroke-width:3}.live .b{stroke:light-dark(#1d9a4b,#4be07f);stroke-width:2.5}`;
+  const css = `text{font:13px Onest,-apple-system,system-ui,sans-serif;fill:light-dark(#14213a,#eef1f6)}.h{font-weight:600}.g{font-weight:400;font-style:italic}.q{font:11px Onest,-apple-system,system-ui,sans-serif}.s{font-size:11px;fill:light-dark(#5b667a,#9dabc1)}.m{font:11px ui-monospace,Menlo,monospace;fill:light-dark(#5b667a,#9dabc1)}.b{fill:light-dark(#fff,#1a273c);stroke:light-dark(#c3cad4,#3b4d69)}.n{cursor:grab}.t .b{stroke:light-dark(#1b578f,#8fc1f2);stroke-width:3}.d{stroke:light-dark(#c3cad4,#3b4d69)}.w{fill:none;stroke:light-dark(#0b6b57,#54c9a9);stroke-width:2}.k{fill:none;stroke:transparent;stroke-width:12}.c{cursor:pointer}.c:hover .w{stroke-width:3}.o{fill:light-dark(#0b6b57,#54c9a9)}.r text,.r path{opacity:.6}.v{fill:none;stroke:light-dark(#97a2b3,#62748f);stroke-width:1.4}.p{cursor:pointer}.p rect{fill:transparent}.p:hover text,.p:focus text{fill:light-dark(#1b578f,#8fc1f2);font-weight:600}.i{fill:none;stroke:light-dark(#1b578f,#8fc1f2);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.held .b{stroke:light-dark(#1b578f,#8fc1f2);stroke-width:3}.live .b{stroke:light-dark(#14804a,#46d98a);stroke-width:2.5}`;
   const live = state.sessions.find((s) => s.id === state.link.cable)?.device_id;
   const portRows = (d) => { const top = above(d); return [[...d.port_list].sort(byNumber).slice(0, MAPPED).map((x, n) => h("g.p", { "data-port": x.id, tabindex: 0, role: "button", "aria-label": `${nameOf(d)}, ${portTitle(x)}`, onkeydown: (e) => { if (e.key === "Enter") { e.stopPropagation(); portForm(x.id); } } },
           h("rect", { x: 2, y: top + n * 16, width: wide(d) - 4, height: 16 }), h("text.s", { x: 12, y: top + 12 + n * 16 }, cut(shortPort(x), 9)), h(macOf(d, x) ? "text.m" : "text.s", { x: 72, y: top + 12 + n * 16 }, macOf(d, x) || (x.peer_id ? cut(`→ ${nameOf(portAt(x.peer_id).d)}`, 20) : d.uplink_id ? "" : isWifi(x) ? t("wireless") : t("not connected"))))),
         d.port_list.length > MAPPED && h("text.s", { x: 12, y: top + 12 + MAPPED * 16 }, t`and ${ports(d.port_list.length - MAPPED)} more`)]; };
   // Routers that stand in for each other: the active one with a solid line to the ports of the group.
   const drawGroup = (p) => { const d = p.d, w = wide(d), bus = above(d) - 14, list = membersOf(d);
-    const g = h("g.n", { transform: `translate(${p.x} ${p.y})`, tabindex: 0, role: "button", "aria-label": nameOf(d), style: "cursor:pointer", onkeydown: (e) => e.key === "Enter" && show(d.id) },
+    const g = h("g.n", { "data-box": d.id, transform: `translate(${p.x} ${p.y})`, tabindex: 0, role: "button", "aria-label": nameOf(d), style: "cursor:pointer", onkeydown: (e) => e.key === "Enter" && show(d.id) },
       h("rect.b", { width: w, height: tall(d), rx: 12 }), h("g", { transform: "translate(12 10) scale(.85)" }, h("path.i", { d: ICONS.uplink })), h("text.h", { x: 39, y: 25 }, cut(nameOf(d), Math.floor(w / 9))),
       [...list].sort((a, b) => a.active - b.active).map((m) => h(m.active ? "path.w" : "path.v", { d: `M${PAD + list.indexOf(m) * (W + GX) + W / 2} ${HEAD + tall(m)}V${bus}H${w / 2}V${bus + 12}` })),
       h("path.d", { d: `M10 ${above(d) - 2}H${w - 10}` }), portRows(d));
@@ -641,7 +713,7 @@ function drawMap() {
     line != null && h("text.s", { x: 40, y: line }, byFinger ? t("Not connected on the map yet. Hold a device, then drag it onto the one it is wired to.") : t("Not connected on the map yet. Drag a device onto the one it is wired to.")),
     [...at.values()].map((p) => { const d = p.d;
       if (d.members) return drawGroup(p);
-      const g = h("g.n" + (d.id === live ? ".live" : "") + (p.inside && !d.active ? ".r" : ""), { transform: `translate(${p.x} ${p.y})`, tabindex: 0, role: "button", "aria-label": nameOf(d), onkeydown: (e) => e.key === "Enter" && show(d.id) },
+      const g = h("g.n" + (d.id === live ? ".live" : "") + (p.inside && !d.active ? ".r" : ""), { "data-box": d.id, transform: `translate(${p.x} ${p.y})`, tabindex: 0, role: "button", "aria-label": nameOf(d), onkeydown: (e) => e.key === "Enter" && show(d.id) },
         h("title", {}, [nameOf(d), ...[d.address, ...d.address.more].map(withSide).filter(Boolean)].join("\n")), h("rect.b", { width: W, height: tall(d), rx: 9 }), h("g", { transform: "translate(10 11) scale(.85)" }, h("path.i", { d: ICONS[ICON[typeOf(d)] || typeOf(d)] || ICONS.unknown })),
         h("text" + (isGuess(d) ? ".g" : ".h"), { x: 37, y: 26 }, cut(nameOf(d), 17)), addressLines(d).map((x, n) => [x.side && h("text.s", { x: 12, y: 46 + n * 16 }, x.side.toUpperCase()),
           h("text.m", { x: x.side ? 43 : 12, y: 46 + n * 16 }, x.ip && cut(x.ip, x.side ? 21 : 25), x.card && x.ip.length < 20 && h("tspan.q", { dx: 5 }, cut(cardName(x), 25 - x.ip.length)), (x.note || x.changes) && h("tspan.q", { dx: x.ip ? 5 : 0 }, x.note || (x.ip.length > 12 ? t("dyn.") : t("dynamic"))))]),
@@ -656,11 +728,10 @@ function drawMap() {
     begin: () => { dragging = true; held = null; }, end: settled,
     hold: (e) => { if (!held || held.p.d.members || held.p.inside || !e.target.closest(".n")) return; navigator.vibrate?.(15); drag(e, svg, held.g, held.p, at, look); } });
   mapLook = look;
-  const key = (sign, label, go) => h("button", { type: "button", "aria-label": label, title: label, onclick: go }, sign);
-  const picture = h("div.look", {}, svg, h("div.keys", {}, key("+", t("Zoom in"), zoomIn), key("−", t("Zoom out"), zoomOut), h("button", { type: "button", onclick: wholeMap }, t("Whole map"))));
-  return [h("div.bar", {}, h("h2", {}, t("Map")), h("div.row", {}, h("button", { onclick: () => uplinkForm(state.uplinks[0]?.id) }, state.uplinks.length ? t("Uplink") : t("Add uplink group")), h("button", { onclick: () => addForm("switch") }, t("Add switch")), h("button", { onclick: () => addForm("") }, t("Add device")), state.devices.length > 0 && h("button", { onclick: talkForm }, t("Ask the AI")), state.devices.length > 0 && h("button", { onclick: () => saveFile("network-map.svg", '<?xml version="1.0"?>' + new XMLSerializer().serializeToString(whole()), "image/svg+xml") }, t("Save as SVG")), state.devices.length > 0 && h("button", { onclick: savePdf }, t("Save as PDF")),
-    )),
-    state.devices.length ? picture : h("div.empty", {}, t("The map fills as you connect devices to the analyzer."))];
+  const key = (sign, label, go) => h("button", { type: "button", "aria-label": label, title: label, onclick: go }, ui(sign));
+  const save = drop(h("button", { title: t("Save the map"), "aria-label": t("Save the map") }, ui("save"), h("span", {}, t("Save"))), [[t("Save as PDF"), savePdf], [t("Save as SVG"), () => saveFile("network-map.svg", '<?xml version="1.0"?>' + new XMLSerializer().serializeToString(whole()), "image/svg+xml")]]);
+  const tools = h("div.tools", {}, h("button", { onclick: () => uplinkForm(state.uplinks[0]?.id) }, ui("uplink"), h("span", {}, state.uplinks.length ? t("Internet uplink") : t("Add uplink group"))), state.devices.length > 0 && save);
+  return [state.devices.length ? h("div.look", {}, svg, tools, h("div.keys", {}, key("plus", t("Zoom in"), zoomIn), key("minus", t("Zoom out"), zoomOut), key("whole", t("Whole map"), wholeMap))) : h("div.empty", {}, t("The map fills as you connect devices to the analyzer."))];
 }
 function drag(e, svg, g, p, at, look) {
   if (e.button) return;
@@ -685,14 +756,12 @@ function drag(e, svg, g, p, at, look) {
   addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
 }
 const savePdf = act(async (e) => {
-  const b = e.currentTarget, svg = $("#map").cloneNode(true), { x, y, width, height } = $("#map").getBBox(), name = state.networks.find((x) => x.id === state.network).name;
+  const svg = $("#map").cloneNode(true), { x, y, width, height } = $("#map").getBBox(), name = state.networks.find((x) => x.id === state.network).name;
   svg.removeAttribute("style"); svg.setAttribute("viewBox", `${x - 4} ${y - 4} ${width + 8} ${height + 8}`); svg.setAttribute("preserveAspectRatio", "xMidYMin");      // without the empty margins
-  b.disabled = true; b.textContent = t("Preparing…");
-  try {
-    const r = await fetch("/api/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ svg: new XMLSerializer().serializeToString(svg), title: name, note: when(Date.now() / 1000), wide: width > height }) });
-    if (!r.ok) throw new Error(say((await r.json()).error));
-    saveFile(`${fileName(name)}.pdf`, await r.arrayBuffer(), "application/pdf");
-  } finally { b.disabled = false; b.textContent = t("Save as PDF"); }
+  toast(t("Preparing…"));
+  const r = await fetch("/api/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ svg: new XMLSerializer().serializeToString(svg), title: name, note: when(Date.now() / 1000), wide: width > height }) });
+  if (!r.ok) throw new Error(say((await r.json()).error));
+  saveFile(`${fileName(name)}.pdf`, await r.arrayBuffer(), "application/pdf");
 });
 const fileName = (name) => name.replace(/[^\p{L}\p{N} _-]/gu, "") || "network";
 function saveFile(name, text, type) {
@@ -701,14 +770,16 @@ function saveFile(name, text, type) {
 
 // ------------------------------------------------------------ history and setup
 function drawHistory() {
-  const what = { main_lan: t("Your main LAN, not analyzed"), waiting: t("Nothing answered, perhaps an empty switch") };
-  return [state.uplinks.map((g) => [h("div.bar", {}, h("h2", {}, nameOf(g))), changeTable(g), h("div", { style: "height:28px" })]), h("div.bar", {}, h("h2", {}, t("Plugged in"))), state.sessions.length ? h("div.scroll", {}, h("table", {}, h("thead", {}, h("tr", {}, [t("Connected"), t("Lasted"), t("Device"), t("MAC address"), t("Link")].map((t) => h("th", {}, t)))),
-    h("tbody", {}, state.sessions.map((s) => { const d = state.devices.find((x) => x.id === s.device_id), p = s.findings?.primary;
-      return h(d ? "tr.open" : "tr", { onclick: d ? () => show(d.id) : null }, h("td", {}, when(s.started)), h("td", {}, lasted(s)), h("td", {}, d ? nameOf(d) : what[s.kind] || p?.vendor || t("Deleted device")), h("td.mono", {}, p?.mac || "–"), h("td", {}, say(s.speed) || "–")); }))))
-    : h("div.empty", {}, t("Every cable you plug in is listed here."))];
+  const what = { main_lan: t("Your main LAN, not analyzed"), waiting: t("Nothing answered, perhaps an empty switch") }, days = [];
+  for (const s of state.sessions) { const day = capital(dayOf(s.started)); if (days.at(-1)?.[0] !== day) days.push([day, []]); days.at(-1)[1].push(s); }
+  const line = (s) => { const d = state.devices.find((x) => x.id === s.device_id), p = s.findings?.primary;
+    return h("button.item", { disabled: !d, onclick: () => show(d.id) }, h("span.soft", { title: when(s.started) }, clock(s.started)), d ? tile(d) : h("span.tile.other", {}, ui("unknown")), h("strong", {}, d ? nameOf(d) : what[s.kind] || p?.vendor || t("Deleted device")), h("span.mono.soft.mac", {}, p?.mac || ""), h("span.soft.speed", {}, say(s.speed) || ""), s.ended ? h("span.soft", {}, lasted(s)) : h("span.state", {}, lasted(s))); };
+  return [days.length ? h("div.days", {}, days.map(([day, list]) => [h("h3", {}, day), h("div.log", {}, list.map(line))])) : h("div.empty", {}, t("Every cable you plug in is listed here.")),
+    state.uplinks.map((g) => [h("div.bar.next", {}, h("h2", {}, nameOf(g))), changeTable(g)])];
 }
 async function drawSetup() {
-  const c = await api("setup"), form = h("form", { id: "setup", onsubmit: act(async (e) => { e.preventDefault(); await api("setup", c); toast("Saved."); draw(); }) });
+  const c = await api("setup"); if (wanted) { c.probe = wanted; wanted = null; }
+  const form = h("form", { id: "setup", onsubmit: act(async (e) => { e.preventDefault(); await api("setup", c); toast("Saved."); draw(); }) });
   const thisMac = () => [
     h("label", {}, t("Ethernet port"), h("select", { onchange: (e) => (c.mac_port = e.target.value) }, h("option", { value: "" }, t("Automatic: the one with a cable")), Object.entries({ ...(c.mac_port && { [c.mac_port]: t("not plugged in") }), ...c.mac_ports }).map(([port, name]) => h("option", { value: port, selected: port === c.mac_port }, `${name} (${port})`)))),
     !Object.keys(c.mac_ports).length && h("p.soft", {}, t("This Mac has no Ethernet port right now. Plug in a USB-Ethernet adapter.")),
@@ -809,7 +880,8 @@ let later = false, cardOf = "", drawnView = "";
 const held = (part) => { const s = getSelection(), yes = !s.isCollapsed && $(part).contains(s.anchorNode); later ||= yes; return yes; };
 document.addEventListener("selectionchange", () => { if (later && getSelection().isCollapsed) { later = false; draw(); } });
 async function draw() {
-  document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-selected", b.dataset.view === view));
+  document.querySelectorAll("nav [data-view]").forEach((b) => (b.dataset.view === view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  document.body.dataset.view = view; $("#title").textContent = { devices: t("Devices"), map: t("Map"), history: t("History"), setup: t("Setup") }[view];
   if (!state) return;
   // A fault in one part must never take the devices and the map away.
   const card = `${state.link.state} ${state.link.cable}`, same = card === cardOf; cardOf = card;       // plugging in or out always shows at once
@@ -851,16 +923,74 @@ function speak(to) {
   setLang(to); document.documentElement.lang = lang; document.title = "Jackfield"; drawnSetup = false;
   document.querySelectorAll("[data-t]").forEach((e) => (e.textContent = t(e.dataset.t)));
   document.querySelectorAll("#lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  if (speak.ready) { look(); drawAdd(); hintFind(); } speak.ready = true;
 }
 document.querySelectorAll("#lang button").forEach((b) => b.addEventListener("click", act(async () => {
   if (b.dataset.lang === lang) return;
   if (!state) { speak(b.dataset.lang); return pairing.redraw?.(); }
   await api("language", { lang: b.dataset.lang }); hide(); closeMenu(); closeWhy(); await refresh(); })));
 speak(lang);
-document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => { view = b.dataset.view; history.replaceState(null, "", "#" + view); drawnSetup = false; draw(); }));
-addEventListener("keydown", (e) => e.key === "Escape" && (!$("#why").hidden ? closeWhy() : $("#menu").hidden ? hide() : closeMenu()));
+function go(to) { view = to; history.replaceState(null, "", "#" + view); drawnSetup = false; drawer(false); showHits(); draw(); scrollTo(0, 0); }
+document.querySelectorAll("nav [data-view]").forEach((b) => b.addEventListener("click", () => go(b.dataset.view)));
+// On a phone the side menu comes up from below.
+function drawer(on) { document.body.classList.toggle("drawer", on); $("#shade").hidden = !on; $("#more").setAttribute("aria-expanded", String(on)); }
+$("#more").addEventListener("click", () => drawer(!document.body.classList.contains("drawer")));
+$("#shade").addEventListener("click", () => { drawer(false); closeMenu(); });
+
+// A button with a list of things to do.
+function drop(button, list) {
+  const box = h("div.list", { hidden: true }, list.map(([label, job, sign]) => h("button.item", { type: "button", onclick: (e) => { set(false); job(e); } }, sign && ui(sign), label))), set = (on) => { box.hidden = !on; button.setAttribute("aria-expanded", String(on)); };
+  button.setAttribute("aria-haspopup", "true"); button.addEventListener("click", () => set(box.hidden));
+  const all = h("div.drop", {}, button, box);
+  all.addEventListener("focusout", (e) => { if (!all.contains(e.relatedTarget)) setTimeout(() => all.contains(document.activeElement) || set(false), 150); });
+  all.addEventListener("keydown", (e) => { if (e.key === "Escape" && !box.hidden) { e.stopPropagation(); set(false); button.focus(); } });
+  return all;
+}
+const addButton = $("#add button");
+const drawAdd = () => { const all = drop(addButton, [[t("Device"), () => state && addForm(""), "computer"], [t("Switch"), () => state && addForm("switch"), "switch"], [t("Uplink group"), () => state && uplinkForm(state.uplinks[0]?.id), "uplink"]]); all.id = "add"; $("#add").replaceWith(all); };
+
+// The search narrows the list of devices. On the other pages it offers what it finds.
+function setFind(text) { find = text; $("#find").value = text; draw(); }
+let chosen = 0;
+function showHits() {
+  const box = $("#hits"), found = state && find.trim() && view !== "devices" && document.activeElement === $("#find") ? matching(state.devices).slice(0, 8) : null;
+  box.hidden = !found; if (!found) return;
+  chosen = Math.min(chosen, Math.max(found.length - 1, 0));
+  box.replaceChildren(...(found.length ? found.map((d, n) => h("button.item" + (n === chosen ? ".now" : ""), { type: "button", tabindex: -1, onpointerdown: (e) => e.preventDefault(), onclick: () => pickHit(d) }, tile(d), h("span.grow", {}, nameOf(d), h("small.soft", {}, [d.address.ip, d.room].filter(Boolean).join(", "))))) : [h("p.soft", {}, t`Nothing found for ${find}.`)]));
+}
+function pickHit(d) { if (!d) return; $("#find").blur(); if (view !== "devices") setFind(""); showHits(); show(d.id); if (view === "map") setTimeout(showOnMap, 100, d.id); }        // once the details have taken their room
+function showOnMap(id) { const g = document.querySelector(`#map [data-box="${id}"]`); if (g && mapLook) mapLook.to(g); }
+$("#find").addEventListener("input", (e) => { find = e.target.value; chosen = 0; if (view === "devices") draw(); showHits(); });
+$("#find").addEventListener("focus", showHits); $("#find").addEventListener("blur", () => setTimeout(showHits, 120));
+$("#find").addEventListener("keydown", (e) => {
+  const list = state ? matching(state.devices) : [], step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (e.key === "Escape") { e.stopPropagation(); find ? setFind("") : e.target.blur(); showHits(); }
+  else if (e.key === "Enter" && find.trim()) view === "devices" ? (e.target.blur(), document.querySelector("tr[data-device]")?.click()) : pickHit(list[chosen]);
+  else if (step && view !== "devices") { e.preventDefault(); chosen = Math.min(Math.max(chosen + step, 0), Math.min(list.length, 8) - 1); showHits(); }
+});
+addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === "KeyK") { e.preventDefault(); $("#find").focus(); $("#find").select(); } });
+$("#key").textContent = /Mac|iP/.test(navigator.platform) ? "⌘K" : "Ctrl K";
+
+// Light, dark or as the system has it, on each device for itself.
+const hintFind = () => { $("#find").placeholder = narrow.matches ? t("Search") : t("Search devices, addresses, rooms"); $("#find").setAttribute("aria-label", t("Search devices, addresses, rooms")); };
+narrow.addEventListener("change", hintFind);
+function look(to) {
+  if (to !== undefined) { to ? (document.documentElement.dataset.theme = to) : delete document.documentElement.dataset.theme; try { to ? (localStorage.theme = to) : delete localStorage.theme; } catch { /* then only until the page is closed */ } }
+  const now = document.documentElement.dataset.theme || "";
+  document.querySelectorAll("#theme button").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.themeTo === now)); b.title = t(b.dataset.title); b.setAttribute("aria-label", b.title); });
+}
+document.querySelectorAll("#theme button").forEach((b) => b.addEventListener("click", () => look(b.dataset.themeTo)));
+look(); drawAdd(); hintFind();
+// On a phone the button to go back closes the details instead of leaving Jackfield.
+new MutationObserver(() => {
+  const shown = !$("#panel").hidden;
+  if (shown && narrow.matches && !history.state?.panel) history.pushState({ panel: true }, "");
+  else if (!shown && history.state?.panel) history.back();
+}).observe($("#panel"), { attributes: true, attributeFilter: ["hidden"] });
+addEventListener("popstate", () => { if (!history.state?.panel && !$("#panel").hidden) hide(); });
+addEventListener("keydown", (e) => e.key === "Escape" && (!$("#why").hidden ? closeWhy() : !$("#menu").hidden ? closeMenu() : document.body.classList.contains("drawer") ? drawer(false) : hide()));
 if (!["devices", "map", "history", "setup"].includes(view)) view = "devices";
-if (away) { $("nav [data-view=setup]").hidden = true; navigator.serviceWorker?.register("sw.js").catch(console.error); }
+if (away) { $("#side [data-view=setup]").hidden = true; navigator.serviceWorker?.register("sw.js").catch(console.error); }
 for (;;) {
   try { await refresh(); goBack(); current(state.page); for (;;) { const now = await api(`wait?v=${state.version}`); current(now.page); if (now.version !== state.version) break; } }
   catch (err) {

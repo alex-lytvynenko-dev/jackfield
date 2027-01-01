@@ -1,6 +1,6 @@
 // On a paired device: keeps the page itself, so that it opens while the Mac is asleep. The data is kept by app.js.
 const NAME = "jackfield-page";
-const FILES = ["./", "style.css", "app.js", "map.js", "pan.js", "i18n.js", "qr.js", "icon.svg", "icon-180.png", "icon-512.png", "app.webmanifest"];
+const FILES = ["./", "style.css", "theme.js", "onest-latin.woff2", "onest-cyrillic.woff2", "app.js", "map.js", "pan.js", "i18n.js", "qr.js", "icon.svg", "icon-180.png", "icon-512.png", "app.webmanifest"];
 let silent = 0;         // when the Mac last did not answer, so that not every file waits for it
 
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(NAME).then((c) => c.addAll(FILES))); });

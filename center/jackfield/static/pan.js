@@ -12,7 +12,7 @@ export function movable(svg, { width, height }, at, start, { begin, end, hold })
   const show = () => {
     const [w, h] = size();
     if (w < 1 || h < 1) return;
-    if (!at.scale) Object.assign(at, { scale: Math.max(READABLE, fit()), x: start.x, y: start.y });
+    if (!at.scale) Object.assign(at, { scale: Math.max(matchMedia("(pointer: fine)").matches ? 1 : READABLE, fit()), x: start.x, y: start.y });
     at.scale = between(Math.min(fit(), READABLE), at.scale, LARGEST);
     const vw = w / at.scale, vh = h / at.scale;
     at.x = middle(at.x, vw, width); at.y = middle(at.y, vh, height);
@@ -83,6 +83,11 @@ export function movable(svg, { width, height }, at, start, { begin, end, hold })
 
   return {
     zoom(by) { at.scale *= by; show(); },
+    // Brings one box into the middle.
+    to(box) {
+      const r = svg.getBoundingClientRect(), b = box.getBoundingClientRect();
+      at.x += (b.left + b.width / 2 - r.left - r.width / 2) / at.scale; at.y += (b.top + b.height / 2 - r.top - r.height / 2) / at.scale; at.scale = Math.max(at.scale, 1); show();
+    },
     all() { at.scale = fit(); show(); },
     // While a box is dragged to the edge, the map comes after it.
     follow(x, y) {
