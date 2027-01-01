@@ -1,21 +1,22 @@
 // Moves the map. One finger or the mouse on an empty place moves it, two fingers zoom, and a box that is held can be dragged.
 // On a trackpad two fingers move it and a pinch zooms; on a mouse the wheel does, with Ctrl or ⌘ for zooming.
 const READABLE = 0.8, LARGEST = 3, SLOP = 8, HOLD = 450;
+const ABOVE = 12, BELOW = 68;       // free pixels over and under the map; the buttons lie below
 const between = (low, x, high) => Math.min(Math.max(x, low), high);
 
 // What part of the map is seen. "at" is kept by the caller, so that the place survives a new drawing: x and y are the middle,
 // in the units of the map, and scale is pixels for each unit. Without a scale it starts at a readable size around "start".
 export function movable(svg, { width, height }, at, start, { begin, end, hold }) {
   const size = () => { const r = svg.getBoundingClientRect(); return [r.width - 2, r.height - 2]; };       // without the border
-  const fit = () => { const [w, h] = size(); return Math.min(w / width, h / height, 1); };
-  const middle = (x, part, all) => (part >= all ? all / 2 : between(part / 2, x, all - part / 2));
+  const fit = () => { const [w, h] = size(); return Math.min(w / width, Math.max(h - ABOVE - BELOW, 1) / height, 1); };
+  const middle = (x, part, all, before = 0, after = 0) => (part >= before + all + after ? (all + after - before) / 2 : between(part / 2 - before, x, all + after - part / 2));
   const show = () => {
     const [w, h] = size();
     if (w < 1 || h < 1) return;
     if (!at.scale) Object.assign(at, { scale: Math.max(matchMedia("(pointer: fine)").matches ? 1 : READABLE, fit()), x: start.x, y: start.y });
     at.scale = between(Math.min(fit(), READABLE), at.scale, LARGEST);
     const vw = w / at.scale, vh = h / at.scale;
-    at.x = middle(at.x, vw, width); at.y = middle(at.y, vh, height);
+    at.x = middle(at.x, vw, width); at.y = middle(at.y, vh, height, ABOVE / at.scale, BELOW / at.scale);
     svg.classList.toggle("far", at.scale < 0.6);
     svg.setAttribute("viewBox", `${at.x - vw / 2} ${at.y - vh / 2} ${vw} ${vh}`);
   };

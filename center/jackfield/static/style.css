@@ -67,7 +67,7 @@ main { padding: 10px 28px 60px; max-width: 1400px; }
 #tabs { display: none; } #shade { position: fixed; inset: 0; background: #0a1322a6; z-index: 6; }
 
 /* ---------- the live port */
-#port { background: var(--card); border: 1px solid var(--line); border-radius: 18px; margin-bottom: 26px; overflow: clip; }
+.unfold { display: none; } #port { background: var(--card); border: 1px solid var(--line); border-radius: 18px; margin-bottom: 26px; overflow: clip; }
 #port .now { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; align-items: center; } #port .socket { align-self: stretch; background: light-dark(#e9ecef, #101a2b); display: grid; place-items: center; min-height: 92px; padding: 12px 20px; transition: background .3s; }
 #port .what { padding: 18px 24px; } #port .what p { margin: 4px 0 0; max-width: 76ch; } #port .do { display: flex; gap: 8px; padding-right: 22px; flex-wrap: wrap; justify-content: flex-end; }
 #port.live { border-color: color-mix(in srgb, var(--on) 55%, var(--line)); } #port.live .socket { background: #14294a; }
@@ -124,7 +124,7 @@ tr.port td { border: 0; padding-block: 5px; font-size: 14px; } tr.port td:first-
 @media (min-width: 1180px) { body:has(#panel:not([hidden])) #page { margin-right: 440px; } body:has(#panel.wide:not([hidden])) #page { margin-right: 620px; } } @media (max-width: 1179px) { #panel { box-shadow: var(--shadow); z-index: 8; } }
 
 /* ---------- small screens */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); } #page { margin-left: 0; } #top { padding: 10px 16px; gap: 10px; } #title { font-size: 21px; } #key { display: none; } #find { padding-right: 10px; } #add > button span { display: none; } #add > button { padding: 10px; } main { padding: 6px 16px 24px; } #copy { margin: 0 16px 12px; }
   input, select, textarea, label > input, label > select, label > textarea, #port .edit input, .bar select { font-size: 16px; }
   #tabs { position: fixed; inset: auto 0 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--side); padding: 4px 6px env(safe-area-inset-bottom); z-index: 7; } #tabs button { display: grid; justify-items: center; gap: 2px; border: 0; background: none; color: var(--sidesoft); font-size: 12.5px; padding: 8px 2px; position: relative; } #tabs button[aria-current=page], #tabs button[aria-expanded=true] { color: #fff; } #tabs button[aria-current=page] .ui { color: var(--brass); }
@@ -145,4 +145,24 @@ body:not([data-view=devices]) .twice { display: block !important; } body:not([da
 .keys { right: 28px; bottom: 22px; flex-direction: column; gap: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 2px 10px #0d1a2e1a; overflow: hidden; } .keys button { border: 0; border-radius: 0; padding: 10px; } .keys button + button { border-top: 1px solid var(--line); } .keys button:hover { background: var(--wash); }
 /* From far away ports and cables are too small for a finger, so it means the device. */
 @media (pointer: coarse) { .far .p, .far .c { pointer-events: none; } .keys button { padding: 12px; } }
-@media (max-width: 760px) { body[data-view=map] #page { height: calc(100dvh - 64px - env(safe-area-inset-bottom)); } body[data-view=map] #port { margin: 0 16px 10px; } body:not([data-view=devices]) #port .now { grid-template-columns: 60px minmax(0, 1fr) auto; } body:not([data-view=devices]) #port .what { padding: 8px 12px; } .tools { left: 16px; bottom: 16px; } .keys { right: 16px; bottom: 16px; } body:not([data-view=devices]) #port .what .state { font-size: 0; gap: 0; } body:not([data-view=devices]) #port .what > .row { flex: 1; flex-wrap: nowrap; } body:not([data-view=devices]) #port h2 { overflow: hidden; text-overflow: ellipsis; } body:not([data-view=devices]) #port .facts { flex-basis: 100%; white-space: nowrap; } body:not([data-view=devices]) #port .what { gap: 0 9px; } body:not([data-view=devices]) #port .what .soft:not(:only-child), body:not([data-view=devices]) #port .badge { display: none; } }
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) { body[data-view=map] #page { height: calc(100dvh - 64px - env(safe-area-inset-bottom)); } body[data-view=map] #port { margin: 0 16px 10px; } body:not([data-view=devices]) #port .now { grid-template-columns: 60px minmax(0, 1fr) auto; } body:not([data-view=devices]) #port .what { padding: 8px 12px; } .tools { left: 16px; bottom: 16px; } .keys { right: 16px; bottom: 16px; } body:not([data-view=devices]) #port .what .state { font-size: 0; gap: 0; } body:not([data-view=devices]) #port .what > .row { flex: 1; flex-wrap: nowrap; } body:not([data-view=devices]) #port h2 { overflow: hidden; text-overflow: ellipsis; } body:not([data-view=devices]) #port .facts { flex-basis: 100%; white-space: nowrap; } body:not([data-view=devices]) #port .what { gap: 0 9px; } body:not([data-view=devices]) #port .what .soft:not(:only-child), body:not([data-view=devices]) #port .badge { display: none; } }
+
+/* ---------- a phone in the hand */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .keys { flex-direction: row; } .keys button + button { border-top: 0; border-left: 1px solid var(--line); }
+  input.mono, #panel input.mono { font-size: 16px; } .swatches { gap: 10px; } .swatches button { width: 36px; height: 36px; min-height: 0; }
+  [data-view=devices] #port .unfold { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 12px 15px; border-top: 1px solid var(--line); text-decoration: none; } .unfold .ui { transition: rotate .2s; } .unfold[aria-expanded=true] .ui { rotate: 180deg; }
+  #port.folded .edit { display: none; } #port.folded .twice { display: block !important; } #port:not(.folded) .edit { border-top: 0; padding-top: 0; }
+  .netcard .row button, .netcard strong { flex: none; } .netcard .row input { min-width: 0; } .devices tr.open:not(.port) td:nth-child(2) { white-space: normal; }
+  .finding[data-view=devices] #port { display: none; }        /* what was found is at the top, above the keyboard */
+}
+@media (max-width: 480px) {
+  .netcard .pair { grid-template-columns: minmax(0, 1fr); gap: 0; } .devices tr.open:not(.port) { grid-template-columns: minmax(52%, 1fr) auto; }
+}
+@media (max-width: 380px) {
+  #panel .pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .devices tr.open:not(.port) { grid-template-columns: minmax(0, 1fr); } .devices tr.open:not(.port) td:nth-child(2) { text-align: left; padding: 2px 0 0 52px; }
+  .days .item { grid-template-columns: 46px 36px minmax(0, 1fr) auto; gap: 8px; padding: 12px 10px; font-size: 14px; } .days .item .state { font-size: 12.5px; }
+  body:not([data-view=devices]) #port .socket { display: none; } body:not([data-view=devices]) #port .now { grid-template-columns: minmax(0, 1fr) auto; }
+}
+@media (max-height: 500px) and (pointer: coarse) { [data-view=map] #port { display: none; } #tabs button { padding: 4px 2px; } .bar { flex-wrap: nowrap; } .chips { flex: 1 1 0; min-width: 0; margin: 0; padding-left: 0; } }

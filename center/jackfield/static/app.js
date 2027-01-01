@@ -96,12 +96,14 @@ function jack() {
 }
 const fact = (k, v, mono, less) => v ? h("div" + (less ? ".less" : ""), {}, h("dt", {}, k), h("dd" + (mono ? ".mono" : ""), {}, v)) : null;
 let silentTimer, typingFor;
+let editOpen = false;        // on a phone the fields of the port are folded away
 function drawPort() {
   // Typing the port number must survive live updates.
   if (document.activeElement?.matches("#portnumber, #portlabel, #portip") && state.live?.session.id === typingFor && state.link.cable === typingFor) return;
   const link = state.link, live = state.live, s = link.cable && live?.session, box = $("#port");
   const d = s && live.device, elsewhere = s && s.network_id !== state.network, f = s?.findings, p = f?.primary;
   let body, buttons = [], edit = null;
+  const unfold = h("button.link.unfold", { "aria-expanded": String(editOpen), onclick: () => { editOpen = !editOpen; drawPort(); } }, t("Port and address"), ui("down"));
   const say2 = (title, ...text) => [h("h2", {}, title), h("p.soft", {}, text)], again = () => h("button", { onclick: act(() => api("reconnect", {})) }, t("Try now"));
   const first = !away && !link.here && link.state !== "online" && link.state !== "stopped" && link.state !== "gone" && !state.sessions.length && state.networks.every((n) => !n.devices);
   drawStatus(link); $("#count").textContent = state.devices.length || "";
@@ -155,9 +157,9 @@ function drawPort() {
     edit = h("div.edit", {}, h("label", {}, t("Port number"), number), h("label", {}, t("Label"), label), canSet && h("label", {}, t("IP address"), ip), canSet && at.found_ip && at.found_ip !== at.ip && h("button.link", { onclick: act(() => api(`port/${at.id}`, { ip: "" })) }, t`Back to the recorded ${at.found_ip}`), port?.name && h("span.soft", {}, t`The device calls it ${port.name}.`),
       fresh && h("span.soft", {}, t("New port, added to this device.")), fresh && port.mac === p.mac && port.mac !== d.mac && h("button.link", { onclick: act(() => api(`port/${port.id}/separate`, {})) }, t("It is a different device")));
   }
-  box.className = s && link.state === "online" ? "live" : "";
+  box.className = (s && link.state === "online" ? "live" : "") + (editOpen ? "" : " folded");
   const target = state.recording !== state.network && state.networks.find((n) => n.id === state.recording);
-  box.replaceChildren(...[h("div.now", {}, h("div.socket", {}, jack()), h("div.what", {}, body, target && link.state !== "gone" && h("p.soft", {}, t`New devices are saved in ${target.name}.`, " ", h("button.link", { onclick: act(recordHere) }, t("Save them here instead")))), buttons.some(Boolean) && h("div.do", {}, buttons)), edit].filter(Boolean));
+  box.replaceChildren(...[h("div.now", {}, h("div.socket", {}, jack()), h("div.what", {}, body, target && link.state !== "gone" && h("p.soft", {}, t`New devices are saved in ${target.name}.`, " ", h("button.link", { onclick: act(recordHere) }, t("Save them here instead")))), buttons.some(Boolean) && h("div.do", {}, buttons)), edit && unfold, edit].filter(Boolean));
 }
 const service = (action) => act(async (e) => { const b = e.currentTarget; b.disabled = true; try { await api("service", { action }); } catch (err) { b.disabled = false; throw err; } });
 // Nothing is set up yet: the one question to begin with.
@@ -222,7 +224,7 @@ function drawMenu() {
     item(t("Delete…"), () => menu.replaceChildren(h("form", { onsubmit: act(async (e) => { e.preventDefault(); await leave(() => api(`network/${n.id}/delete`, {})); }) }, h("p", {}, t`Delete ${n.name} with its ${devices(n.devices)}, map and history? This cannot be undone.`), h("div.row", {}, h("button.danger", {}, t("Delete network")), h("button", { type: "button", onclick: drawMenu }, t("Cancel"))))), ".danger"),
     h("p.soft", {}, t("Changes are saved as you make them."))].filter(Boolean));
 }
-const narrow = matchMedia("(max-width: 760px)");
+const narrow = matchMedia("(max-width: 760px), (max-height: 500px) and (pointer: coarse)");       // a phone, upright or turned; the same as in style.css
 $("#network").addEventListener("click", () => { if (!$("#menu").hidden) return closeMenu(); $("#menu").hidden = false; if (narrow.matches) { drawer(false); $("#shade").hidden = false; } $("#network").setAttribute("aria-expanded", "true"); drawMenu(); });
 addEventListener("pointerdown", (e) => { if (!$("#menu").contains(e.target) && !$("#network").contains(e.target)) closeMenu(); });
 
@@ -286,7 +288,7 @@ const others = (d) => state.devices.filter((x) => x.id !== d?.id).sort((a, b) =>
 // What a cable can go to: also an uplink group, but not the one a router belongs to, nor the routers in it.
 const reachable = (d) => [...state.uplinks.filter((g) => g.id !== d?.id && g.id !== d?.uplink_id), ...others(d).filter((x) => x.uplink_id !== d?.id)];
 const isSwitch = (d) => ["switch", "hub", "router", "access point", "voip gateway"].includes(typeOf(d)) || !!d.ports;
-function openPanel(...kids) { open = null; marked(); $("#panel").hidden = false; $("#panel").classList.remove("wide"); $("#panel").replaceChildren(...kids.flat(9).filter(Boolean)); $("#panel").scrollTop = 0; $("#panel").querySelector("input,textarea")?.focus(); }
+function openPanel(...kids) { open = null; marked(); $("#panel").hidden = false; $("#panel").classList.remove("wide"); $("#panel").replaceChildren(...kids.flat(9).filter(Boolean)); $("#panel").scrollTop = 0; if (!matchMedia("(pointer: coarse)").matches) $("#panel").querySelector("input,textarea")?.focus(); }       // on a phone the keyboard would cover half of it
 const heading = (title) => h("div.bar", {}, h("h2", {}, title), closer());
 const closer = () => h("button.round", { type: "button", onclick: hide, "aria-label": t("Close"), title: t("Close") }, ui("close"));
 
@@ -881,7 +883,7 @@ const held = (part) => { const s = getSelection(), yes = !s.isCollapsed && $(par
 document.addEventListener("selectionchange", () => { if (later && getSelection().isCollapsed) { later = false; draw(); } });
 async function draw() {
   document.querySelectorAll("nav [data-view]").forEach((b) => (b.dataset.view === view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
-  document.body.dataset.view = view; $("#title").textContent = { devices: t("Devices"), map: t("Map"), history: t("History"), setup: t("Setup") }[view];
+  document.body.dataset.view = view; document.body.classList.toggle("finding", !!find.trim()); $("#title").textContent = { devices: t("Devices"), map: t("Map"), history: t("History"), setup: t("Setup") }[view];
   if (!state) return;
   // A fault in one part must never take the devices and the map away.
   const card = `${state.link.state} ${state.link.cable}`, same = card === cardOf; cardOf = card;       // plugging in or out always shows at once
