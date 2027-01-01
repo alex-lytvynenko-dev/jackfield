@@ -106,7 +106,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         makeMenus()
         makeWindow()
         center.failed = { [weak self] text in self?.show(problem: text) }
-        if atLogin { NSApp.setActivationPolicy(.accessory) } else { open(nil) }
+        if atLogin {
+            NSApp.setActivationPolicy(.accessory)
+        } else {
+            open(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.open(nil) }      // with Stage Manager the first one can leave the window at the side
+        }
         connect()
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.connect() }
     }

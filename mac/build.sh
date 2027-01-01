@@ -53,6 +53,12 @@ END
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 
+# The app does not know this folder, so data that an earlier version kept here has to be copied now. The copy here stays.
+if [ -z "${1:-}" ] && [ -f data/jackfield.db ] && [ ! -f "$HOME/Library/Application Support/Jackfield/jackfield.db" ]; then
+    if curl -s -m 3 -o /dev/null http://localhost:8790/; then fail "Jackfield is running. End it, then run this again, so that your data can be copied."; fi
+    (cd center && python3 -B -c "from jackfield import move, system; print('Your data was copied to', system.data_folder()) if move.move('../data', system.data_folder()) else None")
+fi
+
 mkdir -p "$target"
 if [ -d "$target/Jackfield.app" ]; then
     osascript -e 'tell application id "dev.jackfield.app" to quit' >/dev/null 2>&1 || true
