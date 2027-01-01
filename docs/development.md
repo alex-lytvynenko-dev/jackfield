@@ -3,8 +3,8 @@
 | Folder | Contents |
 |---|---|
 | `agent/` | Runs on the Pi or the Mac: port and namespace on Linux (`netif.py`), port on macOS (`mac.py`, `wire.py`, and `macport.py`, which runs as root), frames (`packets.py`), questions (`probe.py`), one plug-in (`session.py`), service (`agent.py`), installers |
-| `center/jackfield/` | Runs on the Mac: web server (`__main__.py`), storage (`store.py`, `ports.py`, `cables.py`, `uplink.py`), connection to the agent and setting it up (`link.py`), AI (`ai.py`), MikroTik (`routers.py`), PDF (`pdf.py`), demo (`demo.py`) |
-| `center/jackfield/static/` | The dashboard, plain JavaScript modules without a build step. `map.js` works out the picture |
+| `center/jackfield/` | Runs on the Mac: web server (`__main__.py`), storage (`store.py`, `ports.py`, `cables.py`, `uplink.py`), connection to the agent and setting it up (`link.py`), AI (`ai.py`), MikroTik (`routers.py`), phones and other computers (`sharing.py`), PDF (`pdf.py`), demo (`demo.py`) |
+| `center/jackfield/static/` | The dashboard, plain JavaScript modules without a build step. `map.js` works out the picture, `qr.js` the QR code, and `sw.js` keeps the page on paired devices |
 | `tests/` | Tests and stand-ins |
 
 Python's standard library only, on both sides. There is nothing to build.
@@ -22,6 +22,8 @@ They need neither a Pi nor a network. The map test uses Node.js and the PDF test
 `sudo python3 tests/mac_net.py` tries the direct connection with real macOS networking and a simulated cable. It touches no real port and leaves nothing behind.
 
 `tests/fake_mikrotik.py` is a stand-in for the router's API.
+
+`tests/fake_tailscale.py` is a stand-in for Tailscale's command.
 
 ## Texts and languages
 

@@ -485,6 +485,7 @@ class Center(unittest.TestCase):
         ports = self.s.device(d)["port_list"]
         with self.s.db:
             self.s.db.execute("UPDATE port SET number='WAN' WHERE number='2'")
+            self.s.db.execute("DROP TRIGGER port_changed")
             self.s.db.execute("ALTER TABLE port DROP COLUMN label")
             self.s.db.execute("ALTER TABLE port DROP COLUMN sure")
         self.s.db.close()

@@ -280,8 +280,8 @@ class Guesser:
         self.store.set_guess(device_id, "working")
         self.jobs.put(device_id)
 
-    def language(self, what="everything"):
-        lang = LANGUAGES.get(self.store.setting("lang", "en"), "English")
+    def language(self, what="everything", lang=None):
+        lang = LANGUAGES.get(lang or self.store.setting("lang", "en"), "English")
         return f"\nWrite {what} in {lang}. Keep product names, technical abbreviations and names given by the owner as they are."
 
     # A question about the whole network. The answer is only shown and never changes the map.
@@ -301,7 +301,7 @@ class Guesser:
                     raise ValueError("There is no open question.")
             else:
                 self.store.add_talk(network_id, "user", str(text).strip()[:4000])
-            job = self.talks[network_id] = {"working": True}
+            job = self.talks[network_id] = {"working": True, "lang": self.store.lang}     # of the device that asks
             self.store.touch()
         threading.Thread(target=self._answer, args=(network_id, job), daemon=True).start()
 
@@ -315,7 +315,7 @@ class Guesser:
         try:
             config = self.config()
             prompt = discussion(describe_network(self.store.devices(network_id), self.store.context(network_id)), self.store.talk(network_id))
-            answer = ASK[config["provider"]](config, prompt, ADVISER + self.language())
+            answer = ASK[config["provider"]](config, prompt, ADVISER + self.language(lang=job.get("lang")))
             answer = re.sub(r"<think>.*?</think>", "", str(answer), flags=re.S).strip()[:20000]
             if not answer:
                 raise AIError("The model gave an empty answer.")

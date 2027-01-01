@@ -1,9 +1,12 @@
-"""The control center: a small web server for this Mac only."""
+"""The control center: a small web server for this Mac, and for the devices that were paired with it."""
 import argparse
 import json
 import mimetypes
 import os
 import re
+import sys
+import threading
+import time
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,6 +16,7 @@ from urllib.parse import parse_qs, urlparse
 from . import ai, demo, pdf
 from .link import HOST, PI_HOST, PORT_HELPER, THIS_MAC, Installer, Link, control, mac_ports, probe_of
 from .routers import Routers, forget_password
+from .sharing import ALLOWED, COOKIE, NotPaired, Sharing
 from .store import Store
 
 STATIC = Path(__file__).parent / "static"
@@ -24,7 +28,7 @@ def page_version():
 
 
 class App:
-    def __init__(self, data, demo=False):
+    def __init__(self, data, demo=False, share_port=8792):
         self.demo = demo
         os.makedirs(data, mode=0o700, exist_ok=True)
         self.store = Store(os.path.join(data, "jackfield.db"))
@@ -32,6 +36,7 @@ class App:
         self.link = Link(self.store, self.found, lambda d: self.guesser.settle(d, 0.5))
         self.routers = Routers(self.store, self.link)
         self.installer = Installer(self.store, self.installed)
+        self.sharing = Sharing(self.store, share_port)
 
     def found(self, device):
         self.guesser.settle(device)
@@ -46,14 +51,23 @@ class App:
         self.link.paused = False
         self.link.restart()
 
-    def state(self):
+    def keep_copies(self):
+        while True:
+            try:
+                self.store.back_up()
+            except Exception as e:      # a full disk must not stop anything else
+                print(f"The daily copy of the database failed: {e}", file=sys.stderr)
+            time.sleep(3600)
+
+    def state(self, remote=False):
         with self.store.lock:
-            return {"version": self.store.version, "page": page_version(),
+            return {"share": None if remote else self.sharing.state(), "recording": self.store.recording,
+                    "version": self.store.version, "page": page_version(),
                     "link": {"state": self.link.state, "detail": self.link.detail, "cable": self.link.cable,
                              "host": probe_of(self.store), "here": probe_of(self.store) == THIS_MAC},
                     "network": self.store.network, "context": self.store.context(self.store.network), "networks": self.store.networks(),
-                    "live": self.link.cable and self.store.live(self.link.cable), "devices": [d for d in self.store.devices() if d["type"] != "uplink"], "uplinks": self.store.uplinks(), "suggestions": self.store.suggestions(self.store.network), "sessions": self.store.sessions(), "types": ai.TYPES, "lang": self.store.setting("lang", "en"),
-                    "talk": {"messages": self.store.talk(self.store.network), **self.guesser.talk_state(self.store.network)}, "install": self.installer.job}
+                    "live": self.link.cable and self.store.live(self.link.cable), "devices": [d for d in self.store.devices() if d["type"] != "uplink"], "uplinks": self.store.uplinks(), "suggestions": self.store.suggestions(self.store.network), "sessions": self.store.sessions(), "types": ai.TYPES, "lang": self.store.lang,
+                    "talk": {"messages": self.store.talk(self.store.network), **self.guesser.talk_state(self.store.network)}, "install": None if remote else self.installer.job}
 
     def setup(self):
         saved = self.store.setting("ai", {})
@@ -117,7 +131,7 @@ class App:
 
     def post(self, path, body):
         s = self.store
-        if self.demo and re.fullmatch(r"/api/(setup|install|service|router/\d+/login)", path):    # they reach a real Pi or the Keychain
+        if self.demo and re.fullmatch(r"/api/(setup|install|service|share/.*|router/\d+/login)", path):    # they reach a real Pi or the Keychain
             raise ValueError("This is the demo. It has no Raspberry Pi and saves no settings.")
         if m := re.fullmatch(r"/api/device/(\d+)(/delete|/guess)?", path):
             device, action = int(m[1]), m[2]
@@ -184,10 +198,12 @@ class App:
             return {"id": s.new_network(body.get("name", ""))}
         elif path == "/api/network/import":
             return {"id": s.import_network(body)}
-        elif m := re.fullmatch(r"/api/network/(\d+)/(open|rename|copy|delete|context|guess)", path):
+        elif m := re.fullmatch(r"/api/network/(\d+)/(open|record|rename|copy|delete|context|guess)", path):
             network = int(m[1])
             if m[2] == "open":
                 s.open_network(network)
+            elif m[2] == "record":
+                s.record_in(network)
             elif m[2] == "rename":
                 s.rename_network(network, body.get("name", ""))
             elif m[2] == "context":
@@ -210,9 +226,20 @@ class App:
         elif path == "/api/language":
             if body.get("lang") not in ai.LANGUAGES:
                 raise ValueError("Unknown language.")
-            s.set_setting("lang", body["lang"])
+            s.speak(body["lang"])
         elif path == "/api/setup":
             self.save_setup(body)
+        elif m := re.fullmatch(r"/api/share/(on|off|code|nocode|remove)", path):
+            if m[1] == "on":
+                self.sharing.turn_on(remote_server)
+            elif m[1] == "off":
+                self.sharing.turn_off()
+            elif m[1] == "code":
+                self.sharing.new_code()
+            elif m[1] == "nocode":
+                self.sharing.forget_code()
+            else:
+                self.sharing.remove(int(body.get("device") or 0))
         elif path == "/api/install":
             self.installer.start(THIS_MAC if body.get("here") else str(body.get("host", "")).strip(), bool(body.get("remove")))
         elif path == "/api/service":
@@ -235,11 +262,12 @@ class App:
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     app = port = None
+    remote = False
 
     def log_message(self, *args):
         pass
 
-    def reply(self, status, body, kind="application/json"):
+    def reply(self, status, body, kind="application/json", cookie=None):
         if not isinstance(body, bytes):
             body = json.dumps(body, ensure_ascii=False).encode()
         self.send_response(status)
@@ -247,6 +275,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if cookie:
+            self.send_header("Set-Cookie", f"{COOKIE}={cookie}; Path=/; Max-Age=34560000; HttpOnly; Secure; SameSite=Strict")
         self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
                          "img-src 'self' data: blob:; frame-ancestors 'none'")
         self.end_headers()
@@ -256,15 +286,24 @@ class Handler(BaseHTTPRequestHandler):
         """Only this Mac's own pages: other websites in the browser must not reach the data."""
         own = {f"localhost:{self.port}", f"127.0.0.1:{self.port}"}
         origin = self.headers.get("Origin")
+        if self.headers.get("X-Forwarded-For") or self.headers.get("X-Forwarded-Host"):
+            return False        # somebody else's request, passed on by a program on this Mac
         return self.headers.get("Host") in own and (origin is None or origin in {f"http://{h}" for h in own})
+
+    def allowed(self, path):
+        """Notes who is asking, which decides what is open and in which language. This Mac may do everything."""
+        self.app.store.seat.id = "mac"
+        return True
 
     def do_GET(self):
         if not self.trusted():
             return self.reply(403, {"error": "forbidden"})
         url = urlparse(self.path)
         try:
+            if url.path.startswith("/api/") and not self.allowed(url.path):
+                return self.reply(403, {"error": "This can only be done on the Mac itself."})
             if url.path == "/api/state":
-                return self.reply(200, self.app.state())
+                return self.reply(200, self.app.state(self.remote))
             if url.path == "/api/wait":
                 seen = int(parse_qs(url.query).get("v", ["0"])[0])
                 return self.reply(200, {"version": self.app.store.wait(seen, 20), "page": page_version()})
@@ -272,8 +311,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, self.app.store.export_network(int(m[1])))
             if url.path == "/api/setup":
                 return self.reply(200, self.app.setup())
+            if url.path == "/api/share":
+                return self.reply(200, {"name": "", "missing": ""} if self.app.demo else self.app.sharing.found())
             if url.path == "/api/models":
                 return self.reply(200, self.app.models())
+        except NotPaired:
+            return self.reply(401, {"error": "This device is not paired."})
         except KeyError as e:
             return self.reply(404, {"error": str(e.args[0])})
         except (ValueError, ai.AIError) as e:
@@ -284,7 +327,11 @@ class Handler(BaseHTTPRequestHandler):
         data = file.read_bytes()
         if file.name == "index.html":       # the page knows from the start which version it is
             data = data.replace(b"<html ", b'<html data-page="%s" ' % page_version().encode(), 1)
-        self.reply(200, data, mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+        kind = {".webmanifest": "application/manifest+json", ".js": "text/javascript"}.get(file.suffix) or mimetypes.guess_type(file.name)[0]
+        self.reply(200, data, kind or "application/octet-stream", self.renewed() if file.name == "index.html" else None)
+
+    def renewed(self):
+        """The cookie of a paired device, so that it does not run out while the device is in use."""
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length") or 0)
@@ -292,14 +339,44 @@ class Handler(BaseHTTPRequestHandler):
         if not self.trusted() or self.headers.get("Content-Type") != "application/json" or size > limit:
             self.close_connection = True
             return self.reply(403, {"error": "forbidden"})
-        body = self.rfile.read(size)
+        body, path = self.rfile.read(size), urlparse(self.path).path
         try:
-            done = self.app.post(urlparse(self.path).path, json.loads(body or b"{}"))
+            if self.remote and path == "/api/pair":
+                body = json.loads(body or b"{}")
+                return self.reply(200, {"ok": True}, cookie=self.app.sharing.pair(body.get("code"), body.get("name")))
+            if not self.allowed(path):
+                return self.reply(403, {"error": "This can only be done on the Mac itself."})
+            done = self.app.post(path, json.loads(body or b"{}"))
             self.reply(200, done, "application/pdf" if isinstance(done, bytes) else "application/json")
+        except NotPaired:
+            self.reply(401, {"error": "This device is not paired."})
         except KeyError as e:
             self.reply(404, {"error": str(e.args[0])})
         except (ValueError, ai.AIError) as e:
             self.reply(400, {"error": str(e)})
+
+
+class Remote(Handler):
+    """What comes from phones and other computers, through a port of its own, so that nothing here can be taken for the Mac itself."""
+    remote = True
+
+    def trusted(self):
+        address = self.app.sharing.address
+        return bool(address) and self.headers.get("Host", "").lower() == address.split("//")[1] and self.headers.get("Origin") in (None, address)
+
+    def token(self):
+        m = re.search(rf"(?:^|;\s*){COOKIE}=([\w-]+)", self.headers.get("Cookie", ""))
+        return m and m[1]
+
+    def allowed(self, path):
+        self.app.store.seat.id = self.app.sharing.who(self.token())
+        return bool(ALLOWED[self.command].fullmatch(path))
+
+    def renewed(self):
+        try:
+            return self.app.sharing.who(self.token()) and self.token()
+        except NotPaired:
+            return None
 
 
 class Server(ThreadingHTTPServer):
@@ -307,6 +384,10 @@ class Server(ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         pass  # a closed browser tab
+
+
+def remote_server(address):
+    return Server(address, Remote)
 
 
 def main():
@@ -319,9 +400,12 @@ def main():
     a.port = a.port or (8791 if a.demo else 8790)
     if a.demo:
         a.data = demo.prepare()
-    Handler.app, Handler.port = App(a.data, a.demo), a.port
+    Handler.app, Handler.port = App(a.data, a.demo, a.port + 2), a.port
     server = Server(("127.0.0.1", a.port), Handler)
     Handler.app.link.start()
+    if not a.demo:
+        threading.Thread(target=Handler.app.keep_copies, daemon=True).start()
+        Handler.app.sharing.listen(remote_server)
     address = f"http://localhost:{a.port}"
     print(f"Control center: {address}   (Ctrl+C stops it)")
     if not a.no_browser:

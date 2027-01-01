@@ -1,6 +1,18 @@
 // The two languages of the page. English is the key; {0}, {1}… stand for what is filled in.
 // t("…") or t`…${x}…` translates a text of the page, say("…") one that came from the server.
 const UK = {
+  // sharing with phones and other computers
+  "New devices are saved in {0}.": "Нові пристрої зберігаються в мережі {0}.", "Save them here instead": "Зберігати їх тут", "Save new devices here": "Зберігати нові пристрої тут", "receives new devices": "приймає нові пристрої",
+  "Phones and other computers": "Телефони та інші комп’ютери", "Use this Jackfield on a phone or another computer. The data stays on this Mac, and the connection goes through Tailscale, a private network between your own devices. Install Tailscale on this Mac and on the other device first, with the same account.": "Користуйтеся цим Jackfield на телефоні чи іншому комп’ютері. Дані залишаються на цьому Mac, а з’єднання йде через Tailscale – приватну мережу між вашими пристроями. Спершу встановіть Tailscale на цьому Mac і на іншому пристрої з тим самим обліковим записом.",
+  "Get Tailscale": "Отримати Tailscale", "Looking for Tailscale…": "Пошук Tailscale…", "Turn on sharing": "Увімкнути спільний доступ", "Turning on…": "Вмикання…", "Turn off sharing": "Вимкнути спільний доступ", "Give permission in Tailscale": "Надати дозвіл у Tailscale",
+  "The address will contain the name {0}. It is entered in a public register of certificates. If it says something about you, rename this Mac in Tailscale first. Only your own devices can open the address.": "Адреса міститиме ім’я {0}. Воно потрапить до публічного реєстру сертифікатів. Якщо воно щось розповідає про вас, спершу перейменуйте цей Mac у Tailscale. Відкрити адресу можуть лише ваші пристрої.",
+  "Shared at {0}": "Доступно за адресою {0}", "While this Mac sleeps, the other devices show their last copy.": "Поки цей Mac спить, інші пристрої показують свою останню копію.", "Add a phone or computer": "Додати телефон або комп’ютер",
+  "Scan this with the camera of the phone, or open the address and enter the code:": "Наведіть камеру телефона на цей код або відкрийте адресу та введіть код:", "The code works once, until {0}.": "Код діє один раз, до {0}.", "No other device is paired yet.": "Ще не додано жодного пристрою.",
+  "Remove": "Прибрати", "Remove {0}? It loses access at once.": "Прибрати {0}? Пристрій одразу втратить доступ.", "last used {0}": "востаннє: {0}", "They can view and change networks, devices and the map. Setup, keys and passwords stay on this Mac.": "Вони можуть переглядати й змінювати мережі, пристрої та карту. Налаштування, ключі й паролі залишаються на цьому Mac.",
+  "Pair this device": "Додати цей пристрій", "On the Mac, open Setup in Jackfield and press Add a phone or computer. Enter the code it shows.": "На Mac відкрийте «Налаштування» в Jackfield і натисніть «Додати телефон або комп’ютер». Введіть показаний код.", "Code": "Код", "Name of this device": "Назва цього пристрою", "Pair": "Додати",
+  "Computer": "Комп’ютер", "Android phone": "Телефон Android", "Windows computer": "Комп’ютер Windows", "Linux computer": "Комп’ютер Linux",
+  "This is the copy from {0}. Your Mac does not answer, so nothing can be changed.": "Це копія від {0}. Ваш Mac не відповідає, тому нічого не можна змінити.", "Your Mac does not answer, so nothing can be changed now.": "Ваш Mac не відповідає, тому зараз нічого не можна змінити.",
+  "Your Mac does not answer": "Ваш Mac не відповідає", "It may be asleep or switched off, or Tailscale is not connected on this device. The page comes back by itself.": "Можливо, він спить чи вимкнений, або Tailscale на цьому пристрої не під’єднано. Сторінка оновиться сама.", "Your Mac does not answer, and this device has no copy of the data yet.": "Ваш Mac не відповідає, а на цьому пристрої ще немає копії даних.", "The login can only be entered on the Mac.": "Дані для входу можна ввести лише на Mac.",
   // header, status
   "Devices": "Пристрої", "Map": "Карта", "History": "Історія", "Setup": "Налаштування", "AI context": "Контекст для ШІ",
   "Loading the devices saved on this Mac…": "Завантаження пристроїв, збережених на цьому Mac…",
@@ -29,7 +41,7 @@ const UK = {
   "This is probably an unmanaged switch or hub with nothing else plugged in. It could also be a device that is asleep or still starting. Plug a device into the switch and it will show up here.": "Імовірно, це некерований комутатор або концентратор, до якого більше нічого не під’єднано. Або ж пристрій спить чи ще запускається. Під’єднайте до комутатора якийсь пристрій, і він з’явиться тут.",
   "Most devices answer within a few seconds. One that is still starting up takes longer.": "Більшість пристроїв відповідає за кілька секунд. Пристрою, який ще запускається, потрібно більше часу.",
   "{0} separate devices answer through this one cable, and no switch or router introduces itself. ": "Через один цей кабель відповідають окремі пристрої ({0}), але жоден комутатор чи маршрутизатор себе не назвав. ", "The link is half duplex, which suggests a hub.": "З’єднання напівдуплексне, що вказує на концентратор.",
-  "Behind it": "За ним", " and {0} more": " та ще {0}", "{0} more": "ще {0}", "Link": "З’єднання", "Saved in the network {0}, which was open when you plugged it in.": "Збережено в мережі {0}, яка була відкрита під час під’єднання.", "Add to this network": "Додати до цієї мережі", "Open details": "Докладніше",
+  "Behind it": "За ним", " and {0} more": " та ще {0}", "{0} more": "ще {0}", "Link": "З’єднання", "Saved in the network {0}, which received new devices when you plugged it in.": "Збережено в мережі {0}, яка приймала нові пристрої під час під’єднання.", "Add to this network": "Додати до цієї мережі", "Open details": "Докладніше",
   "not set": "не вказано", "AI guess, {0} confidence": "Припущення ШІ, впевненість {0}", "AI is thinking…": "ШІ думає…", "IP address": "IP-адреса", "{0} (lent by the analyzer)": "{0} (тимчасово від аналізатора)", "none yet": "ще немає", "MAC address": "MAC-адреса", "Vendor": "Виробник", "none (random address)": "немає (випадкова адреса)", "unknown": "невідомо",
   "Hostname": "Ім’я в мережі", "Identified in": "Розпізнано за", "Port number": "Номер порту", "Label": "Мітка", "The device calls it {0}.": "Пристрій називає його {0}.", "New port, added to this device.": "Новий порт, додано до цього пристрою.", "It is a different device": "Це інший пристрій", "Ask again": "Запитати ще раз", "Asking the device again.": "Запитуємо пристрій ще раз.",
   // networks
@@ -115,6 +127,10 @@ const UK = {
 };
 // What the server says, mostly when something is not possible.
 const SERVER = {
+  "Tailscale is not installed on this Mac.": "Tailscale не встановлено на цьому Mac.", "Tailscale is not connected. Open it and sign in.": "Tailscale не під’єднано. Відкрийте його та увійдіть.", "The name of this Mac in Tailscale has changed. Turn sharing off and on again.": "Ім’я цього Mac у Tailscale змінилося. Вимкніть спільний доступ і ввімкніть знову.",
+  "Tailscale already shares something else on port 8790 of this Mac.": "Tailscale уже надає доступ до чогось іншого на порту 8790 цього Mac.", "Tailscale needs your permission first. Open the link below, allow it, and turn sharing on again.": "Спершу Tailscale потребує вашого дозволу. Відкрийте посилання нижче, надайте дозвіл і ввімкніть доступ ще раз.",
+  "Tailscale could not share the dashboard: {0}": "Tailscale не вдалося надати доступ до панелі: {0}", "Another program uses the port that sharing needs. Close it and start Jackfield again.": "Порт, потрібний для спільного доступу, зайнятий іншою програмою. Закрийте її та запустіть Jackfield знову.",
+  "Turn sharing on first.": "Спершу ввімкніть спільний доступ.", "There is no valid code. Get a new one on the Mac, in Setup.": "Немає дійсного коду. Отримайте новий на Mac у «Налаштуваннях».", "This code is not right.": "Код неправильний.", "This device is not paired.": "Цей пристрій не додано.", "This can only be done on the Mac itself.": "Це можна зробити лише на самому Mac.",
   "No Ethernet port was found on this Mac. Plug in a USB-Ethernet adapter.": "На цьому Mac не знайдено порту Ethernet. Під’єднайте адаптер USB-Ethernet.", "This Mac has no other connection than its Ethernet port. Connect it by Wi-Fi first.": "Цей Mac не має іншого з’єднання, крім порту Ethernet. Спершу під’єднайте його до Wi-Fi.",
   "Another program is using the Ethernet port through Jackfield.": "Порт Ethernet уже використовує інша програма через Jackfield.", "The Ethernet port of this Mac is not set up yet. Do it in Setup.": "Порт Ethernet цього Mac ще не налаштовано. Зробіть це в налаштуваннях.", "macOS did not hand over the Ethernet port.": "macOS не передала порт Ethernet.",
   "The Ethernet port is gone. The adapter may have been unplugged.": "Порт Ethernet зник. Можливо, адаптер від’єднали.", "Unknown probe.": "Невідомий аналізатор.",
@@ -153,7 +169,11 @@ export let lang = "en";
 try { if (localStorage.lang === "uk") lang = "uk"; } catch { /* kept by the control center as well */ }
 export function setLang(to) { lang = to === "uk" ? "uk" : "en"; try { localStorage.lang = lang; } catch { /* as above */ } }
 export const locale = () => (lang === "uk" ? "uk-UA" : undefined);
-const fill = (text, values) => text.replace(/\{(\d)\}/g, (_, n) => values[n]);
+// On a phone or another computer, "this Mac" is not the device in the hand.
+const AWAY = [["this", "your"], ["цього", "вашого"], ["цьому", "вашому"], ["цим", "вашим"], ["цей", "ваш"]].flatMap(([a, b]) => [[a, b], [a, b].map((w) => w[0].toUpperCase() + w.slice(1))]);
+export const away = typeof location !== "undefined" && location.protocol === "https:";       // here it is always http://localhost
+const seen = (text) => (away && text.includes("Mac") ? AWAY.reduce((s, [a, b]) => s.replaceAll(`${a} Mac`, `${b} Mac`), text) : text);
+const fill = (text, values) => seen(text).replace(/\{(\d)\}/g, (_, n) => values[n]);
 export function t(text, ...values) {
   const key = typeof text === "string" ? text : text.reduce((all, part, n) => `${all}{${n - 1}}${part}`);
   return fill((lang === "uk" && UK[key]) || key, values);
@@ -163,9 +183,9 @@ const FORMS = Object.entries(SERVER).filter(([k]) => k.includes("{0}"))
 const form = (text) => FORMS.find(([r]) => r.test(text));
 export const known = (text) => !!text && text in SERVER;
 export function say(text) {
-  if (lang !== "uk" || !text) return text;
+  if (lang !== "uk" || !text) return text && seen(text);
   const plain = SERVER[text] || UK[text], match = !plain && form(text);
-  return plain || (match ? fill(match[1], text.match(match[0]).slice(1)) : text);
+  return (plain && seen(plain)) || (match ? fill(match[1], text.match(match[0]).slice(1)) : text);
 }
 export const typeName = (x) => (lang === "uk" && TYPES[x]) || SHORT[x] || x[0].toUpperCase() + x.slice(1);
 // Ukrainian has three forms: 1 порт, 2 порти, 5 портів.

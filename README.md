@@ -13,8 +13,9 @@ itself, identifies whatever you connect to its Ethernet port. A dashboard on you
 - **Draws the map.** Devices, ports, cables with their colors, WAN and LAN addresses, and routers that stand in for each other. Export it as PDF or SVG.
 - **With or without a Raspberry Pi.** Carry a Pi to the device, or connect the device to the Mac by cable. Switch between the two in Setup.
 - **Never touches your main network.** The Ethernet port is kept apart from everything else on the Pi or the Mac. If the cable leads to the Wi-Fi's own network, it stops and forgets what it saw.
+- **On your phone and other computers too.** Pair them by QR code. The data stays on the Mac, and the connection is private and encrypted, through [Tailscale](https://tailscale.com).
 - **Optional AI.** It guesses what a device is, gives an opinion about the whole network and answers questions. Use a Claude subscription, an Anthropic API key, or any OpenAI-compatible address such as a model on your own computer.
-- **Your data stays with you.** Everything is saved in one file on the Mac. There is no account and no telemetry.
+- **Your data stays with you.** Everything is saved in one file on the Mac. Jackfield has no account and no telemetry.
 - **Nothing to install besides Python.** Both programs use the standard library only.
 - **English and Ukrainian.**
 
@@ -59,6 +60,7 @@ With a Raspberry Pi:
 |---|---|
 | [Getting started](docs/getting-started.md) | This Mac or a Pi: install, first cable, update, remove |
 | [Using the dashboard](docs/using-the-dashboard.md) | Networks, devices, ports, addresses, switches, uplink groups, map, AI |
+| [Phones and other computers](docs/phones-and-computers.md) | Pair a device, what it can do, when the Mac is asleep, backups |
 | [How it works](docs/how-it-works.md) | Isolation of the port, identification, address lending, transport, storage |
 | [MikroTik lists](docs/mikrotik.md) | Fill in addresses from the router's DHCP leases, with a read-only user |
 | [Privacy and security](docs/privacy-and-security.md) | What is recorded, what the AI gets, what the agent sends into a cable |

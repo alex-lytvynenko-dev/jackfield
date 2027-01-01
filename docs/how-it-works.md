@@ -49,6 +49,12 @@ question. An unmanaged switch or hub is assumed when two or more separate device
 On the Mac itself, the control center starts the agent and reads its output. With a Raspberry Pi, the Mac opens an SSH connection to the Pi and reads events from it. The agent opens no port on the network. Each event has a
 number, and the Mac asks for those it does not have yet, so nothing is lost or stored twice while one side is away.
 
+## Phones and other computers
+
+Tailscale's Serve function gives the Mac an HTTPS address inside the owner's private network and passes requests to a second port, 127.0.0.1:8792, which is
+open only while sharing is on. Everything that arrives there counts as foreign, whatever its headers say, and needs the cookie of a paired device. The database holds only a hash of
+it. A paired device reaches a fixed list of functions (`ALLOWED` in `sharing.py`). Its browser keeps the page and the last state for the time when the Mac does not answer.
+
 ## Storage
 
 `data/jackfield.db` on the Mac, an SQLite file, holds networks, devices, map and history. The dashboard shows and edits it without the Pi. The Pi

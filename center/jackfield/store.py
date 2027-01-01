@@ -31,6 +31,8 @@ SCHEMA = [
         lan_ip TEXT DEFAULT '', wan_dynamic TEXT DEFAULT '', UNIQUE(network_id, mac))""",
     "CREATE TABLE IF NOT EXISTS talk(id INTEGER PRIMARY KEY AUTOINCREMENT, network_id INTEGER NOT NULL, role TEXT, text TEXT, by TEXT DEFAULT '', time REAL)",
     "CREATE TABLE IF NOT EXISTS uplink_change(group_id INTEGER NOT NULL, device_id INTEGER, name TEXT, time REAL)",
+    "CREATE TABLE IF NOT EXISTS viewer(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created REAL, seen REAL)",
+    "CREATE TABLE IF NOT EXISTS deleted(kind TEXT NOT NULL, uid TEXT NOT NULL, time REAL)",
 ]
 ADDED_LATER = [("network", "context", "TEXT DEFAULT ''"), ("device", "model", "TEXT DEFAULT ''"),
                ("device", "ports", "TEXT DEFAULT ''"), ("session", "port_id", "INTEGER"),
@@ -39,7 +41,13 @@ ADDED_LATER = [("network", "context", "TEXT DEFAULT ''"), ("device", "model", "T
                ("port", "side", "TEXT DEFAULT ''"), ("device", "main_ip", "TEXT DEFAULT ''"),
                ("port", "uplink_ips", "TEXT DEFAULT ''"), ("device", "uplink_id", "INTEGER"), ("device", "active", "INTEGER DEFAULT 0"),
                ("port", "color", "TEXT DEFAULT ''"), ("port", "report", "TEXT DEFAULT ''"), ("port", "own_ip", "TEXT DEFAULT ''"), ("device", "router", "TEXT DEFAULT ''"),
-               *(("device", c, "TEXT DEFAULT ''") for c in ("wan_ip", "lan_ip", "wan_dynamic"))]
+               *(("device", c, "TEXT DEFAULT ''") for c in ("wan_ip", "lan_ip", "wan_dynamic")),
+               *((t, c, kind) for t in ("network", "device", "port") for c, kind in (("uid", "TEXT"), ("changed", "REAL")))]
+# What its owner can change in a record. Such a change is dated, so that two copies could be compared one day.
+OWNED = {"network": ("name", "context"),
+         "device": ("mac", "name", "type", "room", "notes", "model", "ports", "main_ip", "wan_ip", "lan_ip", "wan_dynamic", "parent_id", "uplink_id", "active"),
+         "port": ("mac", "number", "label", "ip", "own_ip", "color", "peer_id")}
+NOW = "(julianday('now') - 2440587.5) * 86400"
 OLD_DEVICE = "id, mac, name, type, room, notes, parent_id, port, facts, guess, guess_state, first_seen, last_seen"
 OLD_SESSION = "id, started, ended, kind, speed, device_id, findings"
 FILE_FORMAT = "jackfield-network"         # "rpa-network" in files from before the first release
@@ -55,6 +63,7 @@ class Store(Ports, Cables, Uplinks, Reports):
         self.lock = threading.RLock()
         self.changed = threading.Condition(self.lock)
         self.version, self.changing = 1, False
+        self.seat = threading.local()       # who is asking: "mac", the id of a paired device, or nobody for the program itself
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA wal_autocheckpoint=25")      # keeps jackfield.db itself up to date, for whoever copies it
         self._prepare()
@@ -68,8 +77,8 @@ class Store(Ports, Cables, Uplinks, Reports):
         unlabelled = columns and "label" not in [r["name"] for r in self.db.execute("PRAGMA table_info(port)")]
         sideless = columns and "side" not in [r["name"] for r in self.db.execute("PRAGMA table_info(port)")]
         single = columns and "uplink_id" not in columns
-        if old or single:  # an early version had a single collection of devices
-            name = f"{self.path}.before-{'networks' if old else 'ports' if portless else 'cables' if uncabled else 'labels' if unlabelled else 'addresses' if sideless else 'uplink'}"
+        if columns and "uid" not in columns:       # an older version: its file is kept as it was
+            name = f"{self.path}.before-{'networks' if old else 'ports' if portless else 'cables' if uncabled else 'labels' if unlabelled else 'addresses' if sideless else 'uplink' if single else 'sharing'}"
             with sqlite3.connect(name) as copy:
                 self.db.backup(copy)
             copy.close()
@@ -84,6 +93,7 @@ class Store(Ports, Cables, Uplinks, Reports):
             for table, column, kind in ADDED_LATER:
                 if column not in [r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")]:
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+            self._identify()
             network = self._network_or_new()
             if old:
                 self.db.execute(f"INSERT INTO device(network_id, {OLD_DEVICE}) SELECT ?, {OLD_DEVICE} FROM old_device", (network,))
@@ -112,6 +122,39 @@ class Store(Ports, Cables, Uplinks, Reports):
                 for d in self.db.execute("SELECT id FROM device").fetchall():
                     self._note_addresses(d["id"])
             self._orient()
+
+    def _identify(self):
+        """Every record has an ID that is the same in all copies, the time of its last change by the owner, and leaves a note when deleted."""
+        for table, owned in OWNED.items():
+            self.db.execute(f"UPDATE {table} SET uid=lower(hex(randomblob(16))) WHERE uid IS NULL")
+            other = " OR ".join(f"OLD.{c} IS NOT NEW.{c}" for c in owned)
+            self.db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_new AFTER INSERT ON {table} BEGIN
+                UPDATE {table} SET uid=COALESCE(NEW.uid, lower(hex(randomblob(16)))), changed={NOW} WHERE id=NEW.id; END""")
+            self.db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_changed AFTER UPDATE OF {", ".join(owned)} ON {table} WHEN {other} BEGIN
+                UPDATE {table} SET changed={NOW} WHERE id=NEW.id; END""")
+            self.db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_deleted AFTER DELETE ON {table} WHEN OLD.uid IS NOT NULL BEGIN
+                INSERT INTO deleted VALUES('{table}', OLD.uid, {NOW}); END""")
+
+    def back_up(self, keep=14):
+        """One copy a day, next to the database."""
+        folder = os.path.join(os.path.dirname(os.path.abspath(self.path)), "backups")
+        name = os.path.join(folder, time.strftime("jackfield-%Y-%m-%d.db"))
+        if os.path.exists(name):
+            return None
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        new = name + ".new"
+        source, copy = sqlite3.connect(self.path), sqlite3.connect(new)
+        try:
+            os.chmod(new, 0o600)
+            source.backup(copy)
+            copy.execute("PRAGMA journal_mode=DELETE").fetchall()       # a copy is a single file
+        finally:
+            source.close()
+            copy.close()
+        os.replace(new, name)
+        for old in sorted(f for f in os.listdir(folder) if re.fullmatch(r"jackfield-\d{4}-\d\d-\d\d\.db", f))[:-keep]:
+            os.remove(os.path.join(folder, old))
+        return name
 
     @contextlib.contextmanager
     def change(self):
@@ -156,20 +199,57 @@ class Store(Ports, Cables, Uplinks, Reports):
     # ------------------------------------------------------------ networks
 
     def _network_or_new(self):
-        """The open network; there is always one."""
+        """The network that new plug-ins are saved in; there is always one."""
         row = self.db.execute("SELECT id FROM network WHERE id=?", (self.setting("network", 0),)).fetchone() or \
             self.db.execute("SELECT id FROM network ORDER BY id DESC LIMIT 1").fetchone()
         network = row[0] if row else self.db.execute(
             "INSERT INTO network(name, created) VALUES('My network', ?)", (time.time(),)).lastrowid
-        self._open(network)
+        self._record_in(network)
         return network
 
-    def _open(self, network_id):
+    def _record_in(self, network_id):
         self.db.execute("INSERT OR REPLACE INTO setting VALUES('network', ?)", (json.dumps(network_id),))
+
+    def _own(self, key):
+        """The name of a setting that each paired device has for itself."""
+        who = getattr(self.seat, "id", None)
+        return f"{key} of {who}" if who else key
+
+    def _open(self, network_id):
+        """Each device opens networks for itself. What the Mac opens also receives the plug-ins."""
+        if getattr(self.seat, "id", None) in (None, "mac"):
+            self._record_in(network_id)
+        self.db.execute("INSERT OR REPLACE INTO setting VALUES(?, ?)", (self._own("network"), json.dumps(network_id)))
+
+    @property
+    def recording(self):
+        """The network that new plug-ins are saved in."""
+        return self.setting("network")
 
     @property
     def network(self):
-        return self.setting("network")
+        """The network that is open on the device that asks."""
+        with self.lock:
+            own = self.setting(self._own("network"))
+            return own if own and self.db.execute("SELECT 1 FROM network WHERE id=?", (own,)).fetchone() else self.recording
+
+    def record_in(self, network_id):
+        with self.change():
+            self._must_exist(network_id)
+            if self.setting("network of mac") is None:
+                self.set_setting("network of mac", self.recording)      # the Mac stays where it is
+            self._record_in(network_id)
+            self.touch()
+
+    @property
+    def lang(self):
+        return self.setting(self._own("lang")) or self.setting("lang", "en")
+
+    def speak(self, lang):
+        with self.change():
+            if getattr(self.seat, "id", None) == "mac":
+                self.set_setting("lang", lang)
+            self.set_setting(self._own("lang"), lang)
 
     def networks(self):
         with self.lock:
@@ -358,7 +438,7 @@ class Store(Ports, Cables, Uplinks, Reports):
         with self.change():
             if kind == "link_up":
                 self.db.execute("INSERT OR IGNORE INTO session(id, network_id, started, kind, speed) VALUES(?,?,?,?,?)",
-                                (sid, self.network, when, "waiting", event.get("speed")))
+                                (sid, self.recording, when, "waiting", event.get("speed")))
             elif kind == "link_down":
                 self.db.execute("UPDATE session SET ended=? WHERE id=?", (when, sid))
                 row = self.db.execute("SELECT device_id FROM session WHERE id=?", (sid,)).fetchone()
@@ -371,8 +451,8 @@ class Store(Ports, Cables, Uplinks, Reports):
         return device_id
 
     def _findings(self, event, sid, when):
-        # A plug-in belongs to the network that was open when it began.
-        self.db.execute("INSERT OR IGNORE INTO session(id, network_id, started) VALUES(?,?,?)", (sid, self.network, when))
+        # A plug-in belongs to the network that received them when it began.
+        self.db.execute("INSERT OR IGNORE INTO session(id, network_id, started) VALUES(?,?,?)", (sid, self.recording, when))
         old = self.db.execute("SELECT * FROM session WHERE id=?", (sid,)).fetchone()
         findings = {k: v for k, v in event.items() if k not in ("seq", "type", "session", "time")}
         device_id, port_id, primary = None, None, findings.get("primary")

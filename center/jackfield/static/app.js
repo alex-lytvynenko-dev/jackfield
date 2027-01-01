@@ -1,7 +1,10 @@
 import { arrange, path } from "./map.js";
-import { t, say, known, lang, setLang, typeName, devices, ports, num, locale } from "./i18n.js";
+import { t, say, known, lang, setLang, typeName, devices, ports, num, locale, away } from "./i18n.js";
+import { qr } from "./qr.js";
 // Everything a device sent is shown through text nodes only, never as HTML.
 const $ = (q) => document.querySelector(q);
+const invited = location.hash.match(/^#pair=([\w-]+)$/)?.[1];       // from the QR code on the Mac
+if (invited) history.replaceState(null, "", "#devices");
 let drawnSetup = false, state = null, view = location.hash.slice(1) || "devices", open = null, sort = "seen";
 
 function h(tag, props = {}, ...kids) {
@@ -18,12 +21,16 @@ function h(tag, props = {}, ...kids) {
   return e;
 }
 let saving = 0;
+let copied = 0;         // on a paired device: the time of the copy that is shown while the Mac does not answer
 const api = async (path, body) => {
+  if (copied && body !== undefined) throw new Error(t("Your Mac does not answer, so nothing can be changed now."));
   if (body !== undefined) saving++;
   try {
-    const r = await fetch("/api/" + path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch("/api/" + path, { ...(body !== undefined && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+      ...(away && { signal: AbortSignal.timeout(path === "state" ? 8000 : path.startsWith("wait") ? 30000 : 60000) }) });
+    if (away && r.status === 502) throw new DOMException("no answer", "TimeoutError");       // Tailscale is there, Jackfield is not
     const data = await r.json();
-    if (!r.ok) throw new Error(say(data.error || r.statusText));
+    if (!r.ok) throw Object.assign(new Error(say(data.error || r.statusText)), { status: r.status });
     return data;
   } finally { if (body !== undefined) saving--; }
 };
@@ -82,6 +89,8 @@ function drawPort() {
   const stop = () => service("stop", t("Stop analyzer"), t("Stopping…"));
   if (link.state === "stopped") {
     body = [h("h2", {}, t("The analyzer is stopped")), h("p.soft", {}, link.here ? t("The Ethernet port of this Mac is in normal use and nothing is identified. The analyzer also starts again the next time you start Jackfield.") : t("The Pi's Ethernet port is in normal use and nothing is identified. The analyzer also starts again when the Pi reboots.")), service("start", t("Start analyzer"), t("Starting…"))];
+  } else if (link.state === "gone" && away) {
+    body = [h("h2", {}, t("Your Mac does not answer")), h("p.soft", {}, t("It may be asleep or switched off, or Tailscale is not connected on this device. The page comes back by itself."))];
   } else if (link.state === "gone") {
     body = [h("h2", {}, t("The control center on this Mac does not answer")), h("p.soft", {}, t("Your devices and map are saved on this Mac. What you see below is from the last contact and cannot be changed until the control center runs again. Start it with ./jackfield in its folder."))];
   } else if (link.state !== "online") {
@@ -104,7 +113,7 @@ function drawPort() {
     body = [h("h2", {}, nameOf(d)),
       h("p.soft", {}, t`${n} separate devices answer through this one cable, and no switch or router introduces itself. `, d.facts.half_duplex && t("The link is half duplex, which suggests a hub.")),
       h("dl.facts", {}, fact(t("Behind it"), f.others.map((o) => o.hostname || o.vendor || o.mac).slice(0, 6).join(", ") + (f.others.length > 6 ? t` and ${f.others.length - 6} more` : "")), fact(t("Link"), say(s.speed))),
-      elsewhere && h("p", {}, t`Saved in the network ${live.network}, which was open when you plugged it in.`),
+      elsewhere && h("p", {}, t`Saved in the network ${live.network}, which received new devices when you plugged it in.`),
       h("div.row", { style: "margin-top:16px" }, elsewhere ? h("button.main", { onclick: act(() => api(`session/${s.id}/move`, {})) }, t("Add to this network")) : h("button.main", { onclick: () => show(d.id) }, t("Open details")), stop())];
   } else {
     const lent = lentIp(p), port = d.port_list.find((x) => x.id === s.port_id), fresh = port?.first_seen >= s.started && d.port_list.filter((x) => x.mac).length > 1;
@@ -120,11 +129,12 @@ function drawPort() {
         fact(t("Behind it"), f.others.length && t`${devices(f.others.length)} more`), fact(t("Identified in"), f.first_mac_ms != null && t`${num(f.first_mac_ms / 1000)} s`)),
       h("div.row", { style: "margin-top:12px" }, canSet && h("label.row", { style: "margin:0" }, t("IP address"), ip), canSet && at.found_ip && at.found_ip !== at.ip && h("button.link", { onclick: act(() => api(`port/${at.id}`, { ip: "" })) }, t`Back to the recorded ${at.found_ip}`), h("label.row", { style: "margin:0" }, t("Port number"), number), h("label.row", { style: "margin:0" }, t("Label"), label), port?.name && h("span.soft", {}, t`The device calls it ${port.name}.`),
         fresh && h("span.soft", {}, t("New port, added to this device.")), fresh && port.mac === p.mac && port.mac !== d.mac && h("button.link", { onclick: act(() => api(`port/${port.id}/separate`, {})) }, t("It is a different device"))),
-      elsewhere && h("p", {}, t`Saved in the network ${live.network}, which was open when you plugged it in.`),
+      elsewhere && h("p", {}, t`Saved in the network ${live.network}, which received new devices when you plugged it in.`),
       h("div.row", { style: "margin-top:16px" }, elsewhere ? h("button.main", { onclick: act(() => api(`session/${s.id}/move`, {})) }, t("Add to this network")) : h("button.main", { onclick: () => show(d.id) }, t("Open details")), h("button", { onclick: act(async () => { await api("again", {}); toast("Asking the device again."); }) }, t("Ask again")), stop())];
   }
   box.className = s && link.state === "online" ? "live" : "";
-  box.replaceChildren(jack(), h("div", {}, body));
+  const target = state.recording !== state.network && state.networks.find((n) => n.id === state.recording);
+  box.replaceChildren(jack(), h("div", {}, body, target && link.state !== "gone" && h("p.soft", {}, t`New devices are saved in ${target.name}.`, " ", h("button.link", { onclick: act(recordHere) }, t("Save them here instead")))));
   drawStatus(link);
 }
 // The error itself stays out of the way until someone clicks on "Pi offline".
@@ -132,7 +142,7 @@ const CAUSES = [[/host is down|timed out|no route|unreachable/i, "The Pi does no
   [/permission denied|host key/i, "The Pi answers, but the SSH sign-in failed."], [/connection closed|closed by|broken pipe|reset/i, "The connection to the Pi was cut."]];
 function drawStatus(link) {
   const on = link.here ? t("on this Mac") : t`on ${link.host}`;
-  const [label, note] = { online: [t("Analyzer running"), on], stopped: [t("Analyzer stopped"), on], connecting: [t("Connecting"), link.here ? "" : t`to ${link.host}`], gone: [t("Control center stopped")] }[link.state] || [link.here ? t("No Ethernet port") : t("Pi offline")];
+  const [label, note] = { online: [t("Analyzer running"), on], stopped: [t("Analyzer stopped"), on], connecting: [t("Connecting"), link.here ? "" : t`to ${link.host}`], gone: [away ? t("Your Mac does not answer") : t("Control center stopped")] }[link.state] || [link.here ? t("No Ethernet port") : t("Pi offline")];
   const off = link.state === "offline" || link.state === "gone", pi = $("#pi"), why = $("#why"), old = pi.querySelector(".pill");
   pi.className = off ? "offline" : link.state;
   if (!old || old.textContent !== label + (note || "") || (old.tagName === "BUTTON") !== off) {
@@ -141,13 +151,14 @@ function drawStatus(link) {
   }
   if (!off) return closeWhy();
   // Some errors come from the Mac's own program and say everything already.
-  const error = link.state === "gone" || known(link.detail) ? "" : link.detail || "", cause = link.state === "gone" ? t("The program on this Mac that saves and shows your devices is not running. Start it with ./jackfield in its folder.") : known(link.detail) ? say(link.detail) : link.here ? t("The analyzer on this Mac ended with an error.") : t(CAUSES.find(([r]) => r.test(error))?.[1] || t("The connection to the Pi failed."));
+  const error = link.state === "gone" || known(link.detail) ? "" : link.detail || "", cause = link.state === "gone" && away ? t("It may be asleep or switched off, or Tailscale is not connected on this device. The page comes back by itself.") : link.state === "gone" ? t("The program on this Mac that saves and shows your devices is not running. Start it with ./jackfield in its folder.") : known(link.detail) ? say(link.detail) : link.here ? t("The analyzer on this Mac ended with an error.") : t(CAUSES.find(([r]) => r.test(error))?.[1] || t("The connection to the Pi failed."));
   if (why.textContent !== cause + error) why.replaceChildren(...[h("p", {}, cause), error && h("p.mono", {}, error)].filter(Boolean));
 }
 function closeWhy() { $("#why").hidden = true; $("#pi .pill")?.setAttribute("aria-expanded", "false"); }
 addEventListener("pointerdown", (e) => { if (!$("#pi").contains(e.target)) closeWhy(); });
 
 // ------------------------------------------------------------ networks
+const recordHere = async () => { await api(`network/${state.network}/record`, {}); closeMenu(); await refresh(); };
 function drawNetwork() {
   const n = state.networks.find((x) => x.id === state.network);
   $("#network").textContent = `${n.name} ▾`;
@@ -167,7 +178,8 @@ function drawMenu() {
     let data; try { data = JSON.parse(await file.files[0].text()); } catch { throw new Error(t("This is not a saved network file.")); }
     await leave(() => api("network/import", data)); }) });
   menu.replaceChildren(
-    h("div.list", {}, state.networks.map((x) => h("button.item", { "aria-current": x.id === n.id ? "true" : null, onclick: act(() => leave(() => api(`network/${x.id}/open`, {}))) }, h("span", {}, x.name), h("span.soft", {}, devices(x.devices))))),
+    h("div.list", {}, state.networks.map((x) => h("button.item", { "aria-current": x.id === n.id ? "true" : null, onclick: act(() => leave(() => api(`network/${x.id}/open`, {}))) }, h("span", {}, x.name), h("span.soft", {}, devices(x.devices), state.recording !== state.network && x.id === state.recording && `, ${t("receives new devices")}`)))),
+    state.recording !== n.id && item(t("Save new devices here"), act(recordHere)),
     item(t("New network…"), () => ask(t("Name of the new network"), "", t("Create"), "network")),
     item(t("Rename…"), () => ask(t("New name"), n.name, t("Rename"), `network/${n.id}/rename`)),
     item(t("Save a copy…"), () => ask(t("Name of the copy"), t`${n.name} copy`, t("Save copy"), `network/${n.id}/copy`)),
@@ -456,7 +468,7 @@ function routerBox(d) {
         return h("div.lease", {}, h("span.mono", {}, e.ip), " ", h("strong", {}, e.name), h("br"), h("small.soft", {}, [h("span.mono", {}, e.mac), ", ", [e.vendor || (parseInt(e.mac[1], 16) & 2 ? t("random address") : ""), t(HOW[e.how]), e.time && when(e.time), e.port && t`port ${e.port}`].filter(Boolean).join(", ")]),
           h("div.row", {}, pick, h("button", { type: "button", onclick: job("assign", () => ({ mac: e.mac, device: pick.value === "new" ? "new" : Number(pick.value) })) }, t("Save")))); })],
     h("div.row", {}, h("button", { type: "button", disabled: !here, title: here ? "" : t("Connect the analyzer to this router first."), onclick: act(async (e) => { e.currentTarget.disabled = true; await api("again", {}); toast(t("Searching. New devices appear here within 15 seconds.")); }) }, t("Search again")), r.user && h("button", { type: "button", disabled: !here, title: here ? "" : t("Connect the analyzer to this router first."), onclick: job("read", undefined, t("Reading…")) }, t("Read now"))),
-    h("details", { open: !!(r.user && r.error) }, h("summary", {}, r.user ? t`Login: ${r.user}` : t("With the password of the router (optional)")),
+    away ? h("p.hint", {}, t("The login can only be entered on the Mac.")) : h("details", { open: !!(r.user && r.error) }, h("summary", {}, r.user ? t`Login: ${r.user}` : t("With the password of the router (optional)")),
       h("p.hint", {}, t("With a login the dashboard also reads the address list of the router itself, which can include devices that are off. It never changes the router.")),
       h("form", { onsubmit: job("login", () => v) },
         h("label", {}, t("User name in the router"), h("input", { value: v.user, maxlength: 60, autocomplete: "off", oninput: (e) => (v.user = e.target.value) })),
@@ -701,7 +713,68 @@ async function drawSetup() {
         h("p.soft", {}, c.provider === "claude" ? t("Uses your Claude plan's limits through Claude Code. The recorded data of the device goes to Anthropic.") : c.provider === "anthropic" ? t("Billed to your API account. The recorded data of the device goes to Anthropic.") : t("The recorded data of the device goes to the address above."))),
       h("button.main", {}, t("Save")));
   };
-  render(); return [form];
+  render(); return [form, h("section", { id: "share" })];
+}
+
+// ------------------------------------------------------------ phones and other computers
+let shareFound = null, shareTimer;
+async function lookForTailscale() { shareFound = null; drawShare(); try { shareFound = await api("share"); } catch (err) { shareFound = { missing: err.message }; } drawShare(); }
+function drawShare() {
+  const box = $("#share"), s = state?.share;
+  if (!box || !s) return;
+  const code = s.code?.until * 1000 > Date.now() && s.code, link = (href, text) => h("a", { href, target: "_blank", rel: "noreferrer" }, text);
+  clearTimeout(shareTimer); if (code) shareTimer = setTimeout(drawShare, code.until * 1000 - Date.now() + 100);
+  const change = (label, busy, job) => h("button", { type: "button", onclick: act(async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = busy; try { await job(); } finally { await refresh(); await lookForTailscale(); } }) }, label);
+  const problem = s.problem || shareFound?.missing;
+  box.replaceChildren(h("fieldset", {}, h("legend", {}, t("Phones and other computers")),
+    !s.on && h("p.soft", {}, t("Use this Jackfield on a phone or another computer. The data stays on this Mac, and the connection goes through Tailscale, a private network between your own devices. Install Tailscale on this Mac and on the other device first, with the same account.")),
+    problem && h("p.bad", {}, say(problem)), !shareFound && !s.on && h("p.soft", {}, t("Looking for Tailscale…")),
+    !s.on && shareFound?.name && [h("p.soft", {}, t`The address will contain the name ${shareFound.name}. It is entered in a public register of certificates. If it says something about you, rename this Mac in Tailscale first. Only your own devices can open the address.`),
+      s.link && h("p", {}, link(s.link, t("Give permission in Tailscale"))), change(t("Turn on sharing"), t("Turning on…"), () => api("share/on", {}))],
+    !s.on && shareFound && !shareFound.name && h("div.row", {}, link("https://tailscale.com/download", t("Get Tailscale")), h("button", { type: "button", onclick: act(lookForTailscale) }, t("Try again"))),
+    s.on && [h("p", {}, t`Shared at ${s.address}`), h("p.soft", {}, t("While this Mac sleeps, the other devices show their last copy.")),
+      code ? [h("p", {}, t("Scan this with the camera of the phone, or open the address and enter the code:")), qrPicture(`${s.address}/#pair=${code.text}`), h("p.code", {}, code.text),
+          h("div.row", {}, h("span.soft", {}, t`The code works once, until ${new Date(code.until * 1000).toLocaleTimeString(locale(), { timeStyle: "short" })}.`), h("button", { type: "button", onclick: act(() => api("share/nocode", {})) }, t("Cancel")))]
+        : h("p", {}, h("button.main", { type: "button", onclick: act(() => api("share/code", {})) }, t("Add a phone or computer"))),
+      s.devices.length ? [h("p.soft", {}, t("They can view and change networks, devices and the map. Setup, keys and passwords stay on this Mac.")),
+          s.devices.map((d) => h("div.device", {}, h("div", {}, h("div", {}, d.name), h("small.soft", {}, t`last used ${when(d.seen)}`)), h("button.danger", { type: "button", onclick: act(async () => { if (confirm(t`Remove ${d.name}? It loses access at once.`)) await api("share/remove", { device: d.id }); }) }, t("Remove"))))]
+        : h("p.soft", {}, t("No other device is paired yet.")),
+      change(t("Turn off sharing"), "…", () => api("share/off", {}))]));
+}
+function qrPicture(text) {
+  const rows = qr(text), size = rows.length + 8;
+  return h("svg.qr", { viewBox: `0 0 ${size} ${size}`, role: "img", "aria-label": text, "shape-rendering": "crispEdges" }, h("path", { fill: "#000", d: rows.flatMap((row, y) => row.map((dark, x) => dark && `M${x + 4} ${y + 4}h1v1h-1z`)).filter(Boolean).join("") }));
+}
+
+// On the other device: what it shows before it is paired, and its copy for the time when the Mac does not answer.
+const COPY = "jackfield-data";
+const keepCopy = async () => { if (away && window.caches) await (await caches.open(COPY)).put("/last", new Response(JSON.stringify({ time: Date.now() / 1000, state }))); };
+async function showCopy() {
+  if (!copied) {
+    const last = window.caches && (await (await caches.open(COPY)).match("/last"));
+    if (!last) return;
+    const { time, state: old } = await last.json();
+    if (!state) { state = old; if (state.lang !== lang) speak(state.lang); }
+    state.link = { ...state.link, state: "gone", cable: null }; copied = time;
+    await draw();
+  }
+  $("#copy").hidden = false; $("#copy").textContent = t`This is the copy from ${when(copied)}. Your Mac does not answer, so nothing can be changed.`;
+}
+const ownName = () => { const a = navigator.userAgent; return /iPhone/.test(a) ? "iPhone" : /iPad/.test(a) ? "iPad" : /Android/.test(a) ? t("Android phone") : /Windows/.test(a) ? t("Windows computer") : /Mac/.test(a) ? "Mac" : /Linux/.test(a) ? t("Linux computer") : t("Computer"); };
+let asked = false;
+async function pairing() {
+  state = null; copied = 0; hide(); $("#copy").hidden = true;
+  if (window.caches) await caches.delete(COPY);
+  document.body.classList.add("unpaired");
+  await new Promise((paired) => {
+    const draw = () => {
+      const code = h("input", { name: "code", required: true, autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: 12, value: asked ? "" : invited || "" }), name = h("input", { value: ownName(), maxlength: 60 });
+      $("#view").replaceChildren(h("form", { id: "pair", onsubmit: act(async (e) => { e.preventDefault(); asked = true; await api("pair", { code: code.value, name: name.value }); paired(); }) }, h("h2", {}, t("Pair this device")),
+        h("p.soft", {}, t("On the Mac, open Setup in Jackfield and press Add a phone or computer. Enter the code it shows.")), h("label", {}, t("Code"), code), h("label", {}, t("Name of this device"), name), h("button.main", {}, t("Pair"))));
+    };
+    draw(); pairing.redraw = draw;
+  });
+  pairing.redraw = null; document.body.classList.remove("unpaired"); drawnView = "";
 }
 
 function drawInstall() {
@@ -720,9 +793,10 @@ async function draw() {
   if (!state) return;
   // A fault in one part must never take the devices and the map away.
   const card = `${state.link.state} ${state.link.cable}`, same = card === cardOf; cardOf = card;       // plugging in or out always shows at once
-  for (const part of [drawNetwork, () => (same && held("#port")) || drawPort(), () => open && !held("#panel") && drawPanel(), drawTalk, drawInstall]) try { part(); } catch (err) { console.error(err); toast(err.message); }
+  for (const part of [drawNetwork, () => (same && held("#port")) || drawPort(), () => open && !held("#panel") && drawPanel(), drawTalk, drawInstall, drawShare]) try { part(); } catch (err) { console.error(err); toast(err.message); }
   if (dragging) return;
-  if (view === "setup") { if (!drawnSetup) { drawnSetup = true; $("#view").replaceChildren(...(await drawSetup())); drawInstall(); } return; }
+  if (away && view === "setup") view = "devices";
+  if (view === "setup") { if (!drawnSetup) { drawnSetup = true; $("#view").replaceChildren(...(await drawSetup())); drawInstall(); lookForTailscale(); } return; }
   drawnSetup = false;
   if (view === drawnView && held("#view")) return;
   drawnView = view;
@@ -750,7 +824,7 @@ function goBack() {
   if (state.devices.some((d) => d.id === back.open)) show(back.open);
   scrollTo(0, back.y);
 }
-async function refresh() { state = await api("state"); if (state.lang !== lang) speak(state.lang); await draw(); }
+async function refresh() { state = await api("state"); if (state.lang !== lang) speak(state.lang); copied = 0; $("#copy").hidden = true; await draw(); await keepCopy().catch(console.error); }
 // Texts of the page itself; everything else is drawn anew.
 function speak(to) {
   setLang(to); document.documentElement.lang = lang; document.title = "Jackfield"; drawnSetup = false;
@@ -759,17 +833,22 @@ function speak(to) {
 }
 document.querySelectorAll("#lang button").forEach((b) => b.addEventListener("click", act(async () => {
   if (b.dataset.lang === lang) return;
+  if (!state) { speak(b.dataset.lang); return pairing.redraw?.(); }
   await api("language", { lang: b.dataset.lang }); hide(); closeMenu(); closeWhy(); await refresh(); })));
 speak(lang);
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => { view = b.dataset.view; history.replaceState(null, "", "#" + view); drawnSetup = false; draw(); }));
 addEventListener("keydown", (e) => e.key === "Escape" && (!$("#why").hidden ? closeWhy() : $("#menu").hidden ? hide() : closeMenu()));
 if (!["devices", "map", "history", "setup"].includes(view)) view = "devices";
+if (away) { $("nav [data-view=setup]").hidden = true; navigator.serviceWorker?.register("sw.js").catch(console.error); }
 for (;;) {
   try { await refresh(); goBack(); current(state.page); for (;;) { const now = await api(`wait?v=${state.version}`); current(now.page); if (now.version !== state.version) break; } }
   catch (err) {
+    if (err.status === 401) { await pairing(); continue; }
     console.error(err);
-    if (!(err instanceof TypeError && /fetch|load/i.test(err.message))) toast(err.message);       // not a lost connection, so say what it is
+    const lost = err.name === "TimeoutError" || (err instanceof TypeError && /fetch|load|network/i.test(err.message));
+    if (!lost) toast(err.message);       // say what it is
+    else if (away) await showCopy().catch(console.error);
     else if (state) { state.link = { ...state.link, state: "gone", cable: null }; drawPort(); }
-    if (!$("#view").children.length || $("#loading")) $("#view").replaceChildren(h("div.empty", {id: "loading"}, t("The control center on this Mac does not answer. Your devices and map are saved there and come back as soon as it runs again.")));
+    if (!$("#view").children.length || $("#loading")) $("#view").replaceChildren(h("div.empty", {id: "loading"}, away ? t("Your Mac does not answer, and this device has no copy of the data yet.") : t("The control center on this Mac does not answer. Your devices and map are saved there and come back as soon as it runs again.")));
     await new Promise((r) => setTimeout(r, 2000)); }
 }

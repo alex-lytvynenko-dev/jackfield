@@ -4,13 +4,17 @@
 
 - `data/jackfield.db` on your Mac holds what was found and what you typed in. It is not encrypted. `.gitignore` keeps it out of commits.
 - `/var/lib/jackfield` on the Pi, or `data/this-mac` on the Mac, holds a log of recent plug-ins.
+- `data/backups` holds the daily copies of the database, also not encrypted.
+- A paired phone or computer keeps a copy of the network it had open, in its browser.
 - API keys and router passwords are in the macOS Keychain, under the name `jackfield`.
 - Saved network files, PDFs and SVGs contain names and addresses. Think before you share them.
 
 ## What leaves your Mac
 
-Nothing, unless you use an AI. There is no telemetry and no update check. **Set up this Mac** downloads the public list of vendors from GitHub once and sends
+Nothing, unless you use an AI or [pair other devices](phones-and-computers.md). There is no telemetry and no update check. **Set up this Mac** downloads the public list of vendors from GitHub once and sends
 nothing about you or your devices.
+
+Paired devices get the data through Tailscale, which encrypts it between your devices. The name of the Mac in Tailscale is entered in a public register of certificates when you turn sharing on.
 
 An AI request goes only to the provider chosen in Setup:
 
@@ -30,7 +34,10 @@ Company networks may still notice it, so ask before you plug in where you are no
 
 ## The dashboard
 
-It listens on 127.0.0.1 only and refuses requests from other websites. It has no sign-in: anyone who uses your Mac account can open it.
+It listens on 127.0.0.1 only and refuses requests from other websites. On the Mac it has no sign-in: anyone who uses your Mac account can open it.
+
+With sharing on, other devices reach it through Tailscale on a second port, also on 127.0.0.1. They have to be in your Tailscale network and be paired by a code that works once, for ten minutes and five attempts.
+They cannot open Setup, keys or router passwords. Remove a lost phone in Setup and in Tailscale.
 
 ## The agent
 
