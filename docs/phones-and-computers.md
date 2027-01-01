@@ -39,5 +39,5 @@ all devices and keeps the list.
 
 ## Backups
 
-Once a day Jackfield saves a copy of its database in `data/backups` and keeps the last 14. To go back to one, quit Jackfield, move `data/jackfield.db` and the files
-`jackfield.db-wal` and `jackfield.db-shm` somewhere else, and put the copy in place under the name `jackfield.db`.
+Once a day Jackfield saves a copy of all networks in its data folder and keeps the last 14. Under **Daily copies** in Setup, **Bring back** adds a network
+as it was on that day next to the others. Nothing is replaced. Setup also shows where the folder is.

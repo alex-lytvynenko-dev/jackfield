@@ -13,6 +13,22 @@ DIRECT = not WINDOWS                        # whether the analyzer can use this 
 SERVICE = "jackfield"
 
 
+def data_folder():
+    """Where the data is kept: not with the program, so that removing or replacing that leaves it alone."""
+    if WINDOWS:     # not in AppData: what the Python of the Microsoft Store puts there goes away with that Python
+        return os.path.join(os.path.expanduser("~"), "Jackfield")
+    if sys.platform == "darwin":
+        return os.path.expanduser("~/Library/Application Support/Jackfield")
+    return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "jackfield")
+
+
+def show_folder(path):
+    if WINDOWS:
+        os.startfile(path)
+    else:
+        subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", path], capture_output=True, timeout=20)
+
+
 def first(paths):
     return next((p for p in paths if p and os.path.isfile(p)), None)
 

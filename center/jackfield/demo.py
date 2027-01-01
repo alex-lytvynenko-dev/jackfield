@@ -17,6 +17,15 @@ FOUND = {"mac": PRINTER, "vendor": "Brother industries, LTD.", "hostname": "BRN0
 GUESS = {"name": "Laser printer", "type": "printer", "manufacturer": "Brother", "model": "HL-L2350DW", "confidence": "high", "question": "", "by": "demo",
          "reasoning": "It answers on the printing ports 515, 631 and 9100, and its web page names the model."}
 
+# What the button "Plug in another device" connects, one after the other.
+NEXT = [
+    {"mac": "00:40:8c:00:00:02", "vendor": "Axis Communications AB", "hostname": "axis-door", "ip": "192.168.20.61", "ips": {"192.168.20.61": "dhcp request"},
+     "open_ports": {"80": "http", "554": "rtsp"}, "web": {"80": {"title": "AXIS M3085-V Network Camera"}}},
+    {"mac": "00:04:20:00:00:03", "vendor": "Slim Devices, Inc.", "hostname": "squeezebox", "ip": "192.168.20.62", "ips": {"192.168.20.62": "dhcp request"}, "open_ports": {"9000": "http"}},
+    {"mac": "00:17:88:00:00:04", "vendor": "Philips Lighting BV", "hostname": "hue-bridge", "ip": "192.168.20.63", "ips": {"192.168.20.63": "dhcp request"},
+     "open_ports": {"80": "http", "443": "https"}, "web": {"80": {"title": "hue personal wireless lighting"}}},
+    FOUND]
+
 
 def fill(s):
     """The network the demo starts with."""
@@ -89,7 +98,19 @@ def prepare():
     fill(store)
     store.db.close()
     os.environ["JACKFIELD_AGENT_COMMAND"] = f"{shlex.quote(sys.executable)} {shlex.quote(__file__)}"
+    os.environ["JACKFIELD_DEMO_PLUG"] = os.path.join(folder, "plug")
     return folder
+
+
+def plug_next():
+    """Another cable goes into the simulated Pi."""
+    with open(os.environ["JACKFIELD_DEMO_PLUG"], "a") as f:
+        f.write("x")
+
+
+def plugged():
+    file = os.environ.get("JACKFIELD_DEMO_PLUG", "")
+    return os.path.getsize(file) if os.path.exists(file) else 0
 
 
 def pretend():
@@ -104,9 +125,23 @@ def pretend():
         out(seq=2, type="findings", session="de01", time=time.time(), kind="device", primary={k: FOUND[k] for k in ("mac", "vendor")}, others=[], speed=SPEED, first_mac_ms=90)
         time.sleep(1.5)
         out(seq=3, type="findings", session="de01", time=time.time(), kind="device", primary=FOUND, others=[], speed=SPEED, first_mac_ms=90)
+    done, beat = max(0, since - 3) // 4, 0
     while True:
-        out(type="alive", connected=True, session="de01")
-        time.sleep(4)
+        if done < plugged():
+            out(seq=4 * done + 4, type="link_down", session=f"de{done + 1:02x}", time=time.time())
+            time.sleep(1)
+            found, done = NEXT[done % len(NEXT)], done + 1
+            event = lambda n, **e: out(seq=4 * done + n, session=f"de{done + 1:02x}", time=time.time(), **e)
+            event(1, type="link_up", speed=SPEED)
+            time.sleep(0.4)
+            event(2, type="findings", kind="device", primary={k: found[k] for k in ("mac", "vendor")}, others=[], speed=SPEED, first_mac_ms=110)
+            time.sleep(1.5)
+            event(3, type="findings", kind="device", primary=found, others=[], speed=SPEED, first_mac_ms=110)
+            beat = 0
+        if time.time() - beat > 4:
+            out(type="alive", connected=True, session=f"de{done + 1:02x}")
+            beat = time.time()
+        time.sleep(0.2)
 
 
 if __name__ == "__main__":

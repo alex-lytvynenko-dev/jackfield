@@ -656,6 +656,42 @@ class Store(Ports, Cables, Uplinks, Reports, Undo):
             self.edit(new, fields)
             return new
 
+    def add_many(self, rows, parent=None):
+        """Several devices at once, all or none. Those whose MAC address is in the network already are left out."""
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 500 or not all(isinstance(r, dict) for r in rows):
+            raise ValueError("Choose between 1 and 500 devices.")
+        new, known = [], 0
+        with self.change():
+            for row in rows:
+                mac = self._clean_mac(row.get("mac") or "")
+                if mac and self._owner(self.network, mac) is not None:
+                    known += 1
+                    continue
+                fields = {k: v for k, v in row.items() if k in ("name", "type", "room", "mac", "model", "main_ip") and str(v or "").strip()}
+                if not fields:
+                    continue
+                new.append(self.add_manual({**fields, **({"parent_id": parent} if parent else {})}))
+        return {"ids": new, "known": known}
+
+    def these(self, ids):
+        """Checks a choice of devices. They have to be in the open network."""
+        here = {d["id"] for d in self.devices() if d["type"] != UPLINK}
+        if not isinstance(ids, list) or not ids or not here.issuperset(ids):
+            raise ValueError("One of these devices does not exist anymore.")
+        return list(dict.fromkeys(ids))
+
+    def edit_many(self, ids, changes):
+        if not isinstance(changes, dict) or not changes or not changes.keys() <= {"room", "type"}:
+            raise ValueError("Only the room and the type can be changed for several devices.")
+        with self.change():
+            for device in self.these(ids):
+                self.edit(device, changes)
+
+    def delete_many(self, ids):
+        with self.change():
+            for device in self.these(ids):
+                self.delete(device)
+
     def adopt_host(self, session_id, mac):
         """Put a device that was seen behind a switch or router on the map."""
         with self.change():

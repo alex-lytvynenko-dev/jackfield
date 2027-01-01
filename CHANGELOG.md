@@ -13,9 +13,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A new dashboard: a menu at the side, a search for everything that is known of a device, rooms to choose from, the ports of each device as small sockets in the color of their cables, details in tabs beside the list, a history by days, a map that fills the window, and a light and a dark look to choose from. On phones the menu is at the bottom.
 - The first start asks whether devices are plugged into this Mac or a Raspberry Pi.
 - The map can be zoomed and moved by finger, trackpad and mouse. On a touch screen, hold a device to drag it.
-- A daily copy of the database in `data/backups`; the last 14 are kept.
+- A daily copy of all networks; the last 14 are kept. Setup brings a network back from one, next to the others.
+- Undo after deleting a device, a network or an uplink group.
+- Several devices can be added at once, also from a pasted list, and several can be chosen to set their room or type or to delete them.
+- The demo has a button that plugs in another device.
 - Windows: the control center runs on Windows 11 with a Raspberry Pi as the analyzer. Started with `jackfield.cmd`; passwords are in the Credential Manager. The PC's own Ethernet port is not supported yet.
 - Networks, devices and ports have permanent IDs in the database, as a basis for the exchange between copies. The old file is kept as `jackfield.db.before-sharing`.
+
+### Changed
+
+- The data is in a folder of its own, `~/Library/Application Support/Jackfield` on a Mac. It is copied from `data` at the first start; the old folder stays as it was.
+- The AI guesses only after you have agreed to it. Who saved Setup before keeps that choice.
+- Without an analyzer the status says "Not set up yet" instead of "Pi offline", and the choice made at the first start is kept at once.
 
 ## [0.1.0] - 2026-12-23
 

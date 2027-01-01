@@ -65,7 +65,7 @@ The agent goes to `/opt/jackfield` on the Pi and runs as the service `jackfield-
 |---|---|
 | `--demo` | An invented network and a simulated Pi. Nothing is saved |
 | `--port N` | Another port than 8790 |
-| `--data DIR` | Another folder than `data/` for what is saved |
+| `--data DIR` | Another folder for what is saved, see [where the data is](privacy-and-security.md#where-the-data-is) |
 | `--no-browser` | Don't open the dashboard |
 
 ## The first cable
@@ -97,4 +97,5 @@ Start the control center again and press **Install or update the agent** in Setu
 This Mac: press **Remove it** in Setup, or run `sudo agent/install-mac.sh "$(id -u)" remove`.
 
 A Raspberry Pi: press **Remove it** in Setup, or run `agent/install.sh user@raspberrypi.local remove`. The Ethernet port is back in normal use. The log of
-recent plug-ins stays in `/var/lib/jackfield` on the Pi until you delete it. On the Mac, delete the folder, which also holds your data.
+recent plug-ins stays in `/var/lib/jackfield` on the Pi until you delete it. On the Mac, delete
+the folder of the program. Your data stays in `~/Library/Application Support/Jackfield`, on Windows in `Jackfield` in your user folder, until you delete that as well.

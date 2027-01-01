@@ -248,7 +248,7 @@ class Guesser:
         provider = saved.get("provider", "claude")
         base = PROVIDERS[provider]
         chosen = saved.get(provider, {})
-        return {"provider": provider, "auto": saved.get("auto", True),
+        return {"provider": provider, "auto": saved.get("auto", False),
                 "model": chosen.get("model", base["model"]), "url": chosen.get("url", base.get("url", ""))}
 
     def settle(self, device_id, delay=7):

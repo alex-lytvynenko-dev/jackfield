@@ -10,6 +10,7 @@ analyzer with the button that stops and starts it. On a phone the same menu is a
 - **Search** (⌘K) finds a device by name, room, vendor, model, notes, IP or MAC address, in any way of writing it. On the map it also moves to the device.
 - The buttons above the list show one room. The small sockets in a row are the ports of the device, filled with the color of the cable in them. Click on one to connect it.
 - The details of a device open beside the list: **Overview**, **Ports and addresses**, and what the analyzer **Recorded**.
+- What you delete can be taken back with **Undo** right afterwards. Older states of a network come back from the daily copies in Setup.
 - The look follows the system. Light and dark can be chosen at the bottom left, on each device for itself.
 
 ## Networks
@@ -21,6 +22,11 @@ network that is open when the cable is plugged in.
 ## Devices and ports
 
 A device that was plugged in before is recognized by its MAC address and updated, not added again.
+
+**Add**, then **Several devices** fills a network faster: type names and press Enter after each, or paste a list from a spreadsheet, a router or another
+scanner. IP and MAC addresses and types are recognized in any order, and devices whose MAC address is known already are left out. All of them can be connected to one switch at once.
+
+**Select** above the list chooses several devices, to set their room or type or to delete them. A click with ⌘ or Ctrl held does the same, and Shift takes all in between.
 
 Every device has at least one port, and a port takes one cable. Click on a port, in the list or on the map, to connect it to a port of
 another device. Without a choice it takes the next free one. A port has a number, counted from left to right, and may have a label such
@@ -63,7 +69,7 @@ Move the map with one finger, with two fingers on a trackpad, or with the mouse 
 
 ## AI
 
-Choose the provider and model in **Setup**, and whether new devices are guessed automatically.
+Jackfield asks once whether an AI may guess what new devices are. Until you say yes, it is asked only when you press a button for it. The answer, the provider and the model can be changed in **Setup**.
 
 | Provider | Needs |
 |---|---|

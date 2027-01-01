@@ -15,7 +15,7 @@ itself, identifies whatever you connect to its Ethernet port. A dashboard on you
 - **Never touches your main network.** The Ethernet port is kept apart from everything else on the Pi or the Mac. If the cable leads to the Wi-Fi's own network, it stops and forgets what it saw.
 - **On your phone and other computers too.** Pair them by QR code. The data stays on the Mac, and the connection is private and encrypted, through [Tailscale](https://tailscale.com).
 - **Optional AI.** It guesses what a device is, gives an opinion about the whole network and answers questions. Use a Claude subscription, an Anthropic API key, or any OpenAI-compatible address such as a model on your own computer.
-- **Your data stays with you.** Everything is saved in one file on the Mac. Jackfield has no account and no telemetry.
+- **Your data stays with you.** Everything is saved in one file on the Mac. Jackfield has no account and no telemetry, and it asks before anything goes to an AI.
 - **On macOS and Windows.** On Windows with a Raspberry Pi; the computer's own Ethernet port can be used on a Mac only, for now.
 - **Nothing to install besides Python.** Both programs use the standard library only.
 - **English and Ukrainian.**

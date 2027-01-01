@@ -4,7 +4,9 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import socket
+import sqlite3
 import sys
 import threading
 import time
@@ -16,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import ai, demo, pdf, system
 from .link import HOST, PI_HOST, PORT_HELPER, THIS_MAC, Installer, Link, control, mac_ports, probe_of
+from .move import move
 from .routers import Routers, forget_password
 from .sharing import ALLOWED, COOKIE, NotPaired, Sharing
 from .store import Store
@@ -70,7 +73,7 @@ class App:
 
     def state(self, remote=False):
         with self.store.lock:
-            return {"share": None if remote else self.sharing.state(), "recording": self.store.recording,
+            return {"demo": self.demo, "asked": "auto" in self.store.setting("ai", {}), "share": None if remote else self.sharing.state(), "recording": self.store.recording,
                     "version": self.store.version, "page": page_version(),
                     "link": {"state": self.link.state, "detail": self.link.detail, "cable": self.link.cable,
                              "host": probe_of(self.store), "here": probe_of(self.store) == THIS_MAC, "set_up": self.link.set_up(), "chosen": self.store.setting("probe") is not None},
@@ -88,7 +91,12 @@ class App:
                                "has_key": bool(ai.read_key(name)) if name != "claude" else None}
         return {"pi_host": self.store.setting("pi_host", PI_HOST), "direct": system.DIRECT, "probe": self.store.setting("probe", "pi") if system.DIRECT else "pi", "mac_port": self.store.setting("mac_port", ""),
                 "mac_ports": {} if self.demo else mac_ports(), "mac_ready": os.path.exists(PORT_HELPER), "provider": saved.get("provider", "claude"),
-                "auto": saved.get("auto", True), "providers": providers}
+                "auto": saved.get("auto", False), "providers": providers, **self.places()}
+
+    def places(self):
+        """Where the data is, and the copy that stayed with the program when it was moved."""
+        old = self.store.setting("old_data")
+        return {"data": os.path.dirname(os.path.abspath(self.store.path)), "old_data": old if old and os.path.isdir(old) else None}
 
     def save_setup(self, new):
         host = str(new.get("pi_host", "")).strip()
@@ -126,6 +134,11 @@ class App:
                 self.store.set_setting(key, value)
             self.link.restart()
 
+    def allow_guesses(self, auto):
+        self.store.set_setting("ai", {**self.store.setting("ai", {}), "auto": auto})
+        if auto and self.link.cable and (live := self.store.live(self.link.cable)) and live.get("device"):
+            self.guesser.settle(live["device"]["id"], 0.5)
+
     def models(self):
         """Models the OpenAI-compatible provider offers."""
         config = self.store.setting("ai", {}).get("openai", {})
@@ -140,7 +153,7 @@ class App:
 
     def post(self, path, body):
         s = self.store
-        if self.demo and re.fullmatch(r"/api/(setup|install|service|share/.*|router/\d+/login)", path):    # they reach a real Pi or the Keychain
+        if self.demo and re.fullmatch(r"/api/(setup|install|service|folder|share/.*|router/\d+/login)", path):    # they reach a real Pi or the Keychain
             raise ValueError("This is the demo. It has no Raspberry Pi and saves no settings.")
         if m := re.fullmatch(r"/api/device/(\d+)(/delete|/guess)?", path):
             device, action = int(m[1]), m[2]
@@ -189,6 +202,20 @@ class App:
             if m[2]:
                 return {"undo": s.undoable(lambda: s.delete_uplink(int(m[1])))}
             s.edit_uplink(int(m[1]), body)
+        elif path == "/api/devices":
+            return s.add_many(body.get("devices"), body.get("parent_id"))
+        elif path == "/api/devices/edit":
+            return {"undo": s.undoable(lambda: s.edit_many(body.get("ids"), body.get("changes")))}
+        elif path == "/api/devices/delete":
+            ids = s.these(body.get("ids"))
+            accounts = [a for i in ids if (a := s.router(i).get("account"))]
+            return {"undo": s.undoable(lambda: s.delete_many(ids), accounts)}
+        elif path == "/api/guessing":       # the other question at the first start
+            self.allow_guesses(bool(body.get("auto")))
+        elif path == "/api/folder":
+            system.show_folder(self.places()["data"])
+        elif path == "/api/demo/plug" and self.demo:
+            demo.plug_next()
         elif path == "/api/undo":
             s.undo(str(body.get("undo")))
         elif path == "/api/copies":
@@ -416,18 +443,28 @@ def remote_server(address):
 def main():
     parser = argparse.ArgumentParser(prog="jackfield", description="Jackfield, the control center")
     parser.add_argument("--port", type=int, help="8790, or 8791 for the demo")
-    parser.add_argument("--data", default=str(Path(__file__).parents[2] / "data"))
+    parser.add_argument("--data", help=f"the folder for what is saved, usually {system.data_folder()}")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--demo", action="store_true", help="an invented network and a simulated Pi; nothing is kept")
     a = parser.parse_args()
     a.port = a.port or (8791 if a.demo else 8790)
     if a.demo:
         a.data = demo.prepare()
-    Handler.app, Handler.port = App(a.data, a.demo, a.port + 2), a.port
-    try:
+    try:        # before the data is touched: a Jackfield that runs already may be using it
         server = Server(("127.0.0.1", a.port), Handler)
     except OSError as e:
         sys.exit(f"Port {a.port} is in use, perhaps by a Jackfield that is running already: http://localhost:{a.port}   ({e})")
+    moved = False
+    if not a.data:
+        a.data, old = system.data_folder(), str(Path(__file__).parents[2] / "data")
+        try:
+            moved = move(old, a.data)
+        except (OSError, shutil.Error, sqlite3.Error) as e:
+            sys.exit(f"The data could not be copied from {old} to {a.data}, so nothing was changed: {e}")
+    Handler.app, Handler.port = App(a.data, a.demo, a.port + 2), a.port
+    if moved:
+        Handler.app.store.set_setting("old_data", old)
+        print(f"Your data is now in {a.data}. The old copy in {old} was left as it is.")
     Handler.app.link.start()
     if not a.demo:
         threading.Thread(target=Handler.app.keep_copies, daemon=True).start()

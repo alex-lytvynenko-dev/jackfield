@@ -2,12 +2,15 @@
 
 ## Where the data is
 
-- `data/jackfield.db` on your Mac holds what was found and what you typed in. It is not encrypted. `.gitignore` keeps it out of commits.
-- `/var/lib/jackfield` on the Pi, or `data/this-mac` on the Mac, holds a log of recent plug-ins.
-- `data/backups` holds the daily copies of the database, also not encrypted.
+The data has its own folder, apart from the program: `~/Library/Application Support/Jackfield` on a Mac, `Jackfield` in your user folder on Windows.
+Setup shows it and opens it.
+
+- `jackfield.db` in it holds what was found and what you typed in. It is not encrypted.
+- `/var/lib/jackfield` on the Pi, or `this-mac` in the data folder, holds a log of recent plug-ins.
+- `backups` in the data folder holds the daily copies of the database, also not encrypted.
 - A paired phone or computer keeps a copy of the network it had open, in its browser.
 - API keys and router passwords are in the macOS Keychain under the name `jackfield`, or in the Credential Manager of Windows, where they begin with `jackfield/`.
-- On Windows the data folder has the permissions of the folder that Jackfield is in. Keep it in your user folder, so that other users of the PC cannot read it.
+- Versions before the separate folder kept the data in `data` next to the program. It is copied at the first start of the new version, and the old copy stays there until you delete it.
 - Saved network files, PDFs and SVGs contain names and addresses. Think before you share them.
 
 ## What leaves your Mac
@@ -24,7 +27,7 @@ An AI request goes only to the provider chosen in Setup:
 | Guess about a device | What was recorded about it, including addresses and names, what you wrote about it, your notes for the AI, and the names, rooms and vendors of the other devices |
 | Question about the network | The whole map with names, notes, addresses and cables, your notes for the AI, and the talk so far |
 
-Guesses for new devices are automatic by default; switch that off in Setup. With a model on your own computer, nothing leaves it.
+Jackfield asks once whether an AI may guess what new devices are. Before you answer yes, nothing is sent unless you press a button that asks the AI. Setup changes the answer. With a model on your own computer, nothing leaves it.
 What devices say about themselves is passed on as data and marked as such, but a model can still be misled. The AI cannot change anything.
 
 ## What the agent sends into a cable

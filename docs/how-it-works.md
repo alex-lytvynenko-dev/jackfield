@@ -57,5 +57,5 @@ it. A paired device reaches a fixed list of functions (`ALLOWED` in `sharing.py`
 
 ## Storage
 
-`data/jackfield.db` on the Mac, an SQLite file, holds networks, devices, map and history. The dashboard shows and edits it without the Pi. The Pi
+`jackfield.db` in the data folder on the Mac, an SQLite file, holds networks, devices, map and history. The dashboard shows and edits it without the Pi. The Pi
 keeps only a log of its recent plug-ins.
