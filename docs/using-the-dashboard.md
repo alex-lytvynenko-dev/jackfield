@@ -23,8 +23,8 @@ network that is open when the cable is plugged in.
 
 A device that was plugged in before is recognized by its MAC address and updated, not added again.
 
-**Add**, then **Several devices** fills a network faster: type names and press Enter after each, or paste a list from a spreadsheet, a router or another
-scanner. The first line of a list may name its columns. IP and MAC addresses are recognized anywhere, and devices whose MAC address is known already are left out. All of them can be connected to one switch at once.
+**Add**, then **Several devices** fills a network faster: type names and press Enter after each, or paste a list from a spreadsheet, a router, another
+scanner or the command `arp -a`. The first line of a list may name its columns. IP and MAC addresses are recognized anywhere, and devices whose MAC address is known already are left out. All of them can be connected to one switch at once.
 
 **Select** above the list chooses several devices, to set their room or type, connect them to a switch or delete them. A click with ⌘ or Ctrl held does the same, and Shift takes all in between.
 

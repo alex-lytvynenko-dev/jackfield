@@ -379,6 +379,10 @@ function fromList(text) {
   const bare = (x) => x.trim().replace(/^"(.*)"$/s, "$1").replaceAll('""', '"').trim();
   // A part in quotation marks may hold the sign that separates the parts.
   const cut = (l, by) => l.replace(/"(?:[^"]|"")*"/g, (x) => x.replace(/[,;\t ]/g, (c) => String.fromCharCode(0xe000 + c.charCodeAt(0)))).split(by).map((x) => bare(x.replace(/[\ue000-\ue0ff]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xe000)))), lines = text.split(/\r?\n/).filter((l) => l.trim());
+  // What the command arp -a prints. macOS leaves out the zeros in front, and lists addresses that did not answer or are for groups.
+  const arp = lines.map((l) => l.match(/^(\S+) \(([\d.]+)\) at (\S+) /)).filter(Boolean);
+  if (arp.length > lines.length / 2) return arp.filter(([, , ip, mac]) => /^[\da-f]{1,2}(:[\da-f]{1,2}){5}$/i.test(mac) && !/^(ff:){5}ff$/i.test(mac) && !/^(22[4-9]|23\d)\./.test(ip)).slice(0, 500)
+    .map(([, name, ip, mac]) => ({ name: name === "?" ? "" : name.slice(0, 120), type: "", room: "", main_ip: ip, mac: mac.toLowerCase().split(":").map((x) => x.padStart(2, "0")).join(":") }));
   const by = [/\t/, /;/, /,/, /\s{2,}/].find((x) => x.test(lines[0])), part = (x, what) => x?.match(what)?.[0].toLowerCase() || "";
   // With a first line that says what is in the columns, each part is taken from its column.
   const heads = by ? cut(lines[0], by).map((x) => Object.keys(COLUMNS).find((key) => COLUMNS[key].test(x))) : [], headed = heads.filter(Boolean).length > 1;
@@ -412,7 +416,7 @@ function manyForm() {
         h("div.more", {}, field("room", t("Room"), { list: "rooms", maxlength: 80 }), field("main_ip", "IP", { class: "mono", maxlength: 45, title: t("IP address") }), field("mac", "MAC", { class: "mono", maxlength: 17, title: t("MAC address") }))); }));
     count(); if (focus != null) box.children[focus]?.querySelector("input").focus();
   };
-  openPanel(heading(t("Add several devices")), h("p.soft", {}, t("Press Enter after a name for the next line. It takes over the room. You can also paste a list from a spreadsheet, your router or another scanner here, one device in each line.")),
+  openPanel(heading(t("Add several devices")), h("p.soft", {}, t("Press Enter after a name for the next line. It takes over the room. You can also paste a list from a spreadsheet, your router, another scanner or the command arp -a here, one device in each line.")),
     h("form", { onsubmit: act(async (e) => {
       e.preventDefault();
       const { ids, known } = await api("devices", { devices: rows.filter(filled), parent_id: parent ? Number(parent) : null });
@@ -929,7 +933,7 @@ async function drawDeleted() {
   const box = $("#deleted"), list = await api("deleted");
   box?.replaceChildren(...(list.length ? [h("fieldset", {}, h("legend", {}, t("Recently deleted")), h("p.soft", {}, t("For an hour, unless Jackfield is closed before. After that there are the daily copies.")),
     list.map((x) => h("div.device", {}, h("div", {}, h("div", {}, x.what), h("small.soft", {}, when(x.time))),
-      h("button", { type: "button", onclick: act(async () => { await api("undo", { undo: x.undo }); await refresh(); await drawDeleted(); toast(t("It is back.")); }) }, t("Undo")))))] : []));
+      h("button", { type: "button", onclick: act(async () => { await api("undo", { undo: x.undo }); await refresh(); await drawDeleted(); toast(t("It is back.")); }) }, t("Bring back")))))] : []));
 }
 // Only in the Mac app, which answers through this. See mac/Jackfield.swift.
 const shell = (ask) => window.webkit?.messageHandlers?.jackfield?.postMessage(ask);

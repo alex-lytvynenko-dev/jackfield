@@ -15,7 +15,7 @@ Setup shows it and opens it.
 
 ## What leaves your Mac
 
-Nothing, unless you use an AI or [pair other devices](phones-and-computers.md). There is no telemetry.
+A daily question to GitHub for the latest version, which you can switch off, and nothing else unless you use an AI or [pair other devices](phones-and-computers.md). There is no telemetry.
 Once a day Jackfield asks GitHub for the number of the latest version. The question says nothing about you or your devices, nothing is installed by itself, and
 Setup switches it off. **Set up this Mac** downloads the public list of vendors from GitHub once and sends
 nothing about you or your devices.

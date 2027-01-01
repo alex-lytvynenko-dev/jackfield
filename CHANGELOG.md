@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- A Mac app, made with `mac/build.sh`: a window of its own, a symbol in the menu bar, and a start at login.
+- A Mac app, made with `mac/build.sh`: a window of its own, a symbol in the menu bar, and a start at login. To update it, get the new files and run `mac/build.sh` again.
 - A notice when there is a new version. It can be switched off in Setup.
 - Direct connection: the Mac itself can take the place of the Raspberry Pi and identify what is connected to its own Ethernet port or USB-Ethernet adapter. Chosen and set up in Setup.
 - Phones and other computers: they are paired by QR code and use the data on the Mac through Tailscale. Each opens its own network and has its own language. While the Mac sleeps, they show their last copy.
