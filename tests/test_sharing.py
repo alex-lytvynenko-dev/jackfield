@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+import shlex
 import sqlite3
 import sys
 import tempfile
@@ -24,7 +25,7 @@ class Sharing(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.file = Path(self.dir.name, "tailscale.json")
         self.tailscale(name=NAME)
-        patch = mock.patch.dict(os.environ, JACKFIELD_TAILSCALE=str(Path(__file__).with_name("fake_tailscale.py")), FAKE_TAILSCALE=str(self.file))
+        patch = mock.patch.dict(os.environ, JACKFIELD_TAILSCALE=shlex.join([sys.executable, str(Path(__file__).with_name("fake_tailscale.py"))]), FAKE_TAILSCALE=str(self.file))
         patch.start()
         self.addCleanup(patch.stop)
         self.app = App(self.dir.name + "/data", share_port=0)           # any free port
@@ -175,7 +176,8 @@ class Sharing(unittest.TestCase):
 
     def test_daily_copy(self):
         name = self.s.back_up()
-        self.assertEqual(os.stat(name).st_mode & 0o777, 0o600)
+        if sys.platform != "win32":
+            self.assertEqual(os.stat(name).st_mode & 0o777, 0o600)
         with sqlite3.connect(name) as copy:
             self.assertEqual(copy.execute("SELECT COUNT(*) FROM network").fetchone()[0], 1)
         copy.close()

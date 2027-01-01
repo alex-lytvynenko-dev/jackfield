@@ -9,7 +9,7 @@ import unittest
 @unittest.skipUnless(shutil.which("node"), "Node is not installed")
 class Map(unittest.TestCase):
     def test_cables_stay_apart(self):
-        maps = json.loads(subprocess.run(["node", pathlib.Path(__file__).with_name("map_check.mjs")], capture_output=True, check=True, text=True).stdout)
+        maps = json.loads(subprocess.run(["node", pathlib.Path(__file__).with_name("map_check.mjs")], capture_output=True, check=True, encoding="utf-8").stdout)
         for name, m in maps.items():
             self.assertEqual(m["faults"], [], name)
         for name in ("ring", "more"):

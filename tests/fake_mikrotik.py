@@ -32,9 +32,10 @@ class Router(socketserver.ThreadingTCPServer):
         self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.tls.maximum_version = ssl.TLSVersion.TLSv1_2
         self.tls.set_ciphers("ADH:@SECLEVEL=0")
-        with tempfile.NamedTemporaryFile() as f:
-            subprocess.run(["openssl", "dhparam", "-dsaparam", "-out", f.name, "1024"], check=True, capture_output=True)
-            self.tls.load_dh_params(f.name)
+        with tempfile.TemporaryDirectory() as folder:
+            file = str(Path(folder, "dh"))
+            subprocess.run(["openssl", "dhparam", "-dsaparam", "-out", file, "1024"], check=True, capture_output=True)
+            self.tls.load_dh_params(file)
         super().__init__(("127.0.0.1", port), Session)
 
     def handle_error(self, request, client_address):

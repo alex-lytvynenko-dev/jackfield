@@ -3,7 +3,7 @@
 | Folder | Contents |
 |---|---|
 | `agent/` | Runs on the Pi or the Mac: port and namespace on Linux (`netif.py`), port on macOS (`mac.py`, `wire.py`, and `macport.py`, which runs as root), frames (`packets.py`), questions (`probe.py`), one plug-in (`session.py`), service (`agent.py`), installers |
-| `center/jackfield/` | Runs on the Mac: web server (`__main__.py`), storage (`store.py`, `ports.py`, `cables.py`, `uplink.py`), connection to the agent and setting it up (`link.py`), AI (`ai.py`), MikroTik (`routers.py`), phones and other computers (`sharing.py`), PDF (`pdf.py`), demo (`demo.py`) |
+| `center/jackfield/` | Runs on the Mac: web server (`__main__.py`), storage (`store.py`, `ports.py`, `cables.py`, `uplink.py`), connection to the agent and setting it up (`link.py`), what differs between macOS and Windows (`system.py`), AI (`ai.py`), MikroTik (`routers.py`), phones and other computers (`sharing.py`), PDF (`pdf.py`), demo (`demo.py`) |
 | `center/jackfield/static/` | The dashboard, plain JavaScript modules without a build step. `map.js` works out the picture, `qr.js` the QR code, and `sw.js` keeps the page on paired devices |
 | `tests/` | Tests and stand-ins |
 
@@ -15,7 +15,7 @@ Python's standard library only, on both sides. There is nothing to build.
 python3 -m unittest discover tests
 ```
 
-They need neither a Pi nor a network. The map test uses Node.js and the PDF test a Chromium browser; without them these are skipped.
+They need neither a Pi nor a network, and run on macOS, Windows and Linux. What a system lacks is skipped there. The map test uses Node.js and the PDF test a Chromium browser; without them these are skipped.
 
 `tests/on_pi.sh user@raspberrypi.local` plays a device, a DHCP client, a router, the main network and a switch on a Pi, in a sandbox without root. It leaves nothing behind.
 
@@ -27,7 +27,7 @@ They need neither a Pi nor a network. The map test uses Node.js and the PDF test
 
 ## Texts and languages
 
-Each text in the dashboard goes through `t(...)` or `say(...)` and has its translation in `static/i18n.js`. `tests/test_language.py` fails when one is missing.
+Texts say "Mac", "macOS" and "Keychain". On Windows, `i18n.js` shows the right words instead, in both languages. Each text in the dashboard goes through `t(...)` or `say(...)` and has its translation in `static/i18n.js`. `tests/test_language.py` fails when one is missing.
 
 ## Test data
 

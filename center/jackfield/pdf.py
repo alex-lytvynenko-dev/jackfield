@@ -1,12 +1,13 @@
 """Turns the map into a PDF with the browser that is installed. The text in it stays text, to search and copy."""
 import html
-import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
-BROWSERS = ["Google Chrome", "Microsoft Edge", "Brave Browser", "Chromium", "Google Chrome Canary"]
+from . import system
+
 PAGE = """<!doctype html><html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>{title}</title><style>@page {{ size: A4 {turn}; margin: 12mm }} :root {{ color-scheme: light }}
 html, body {{ margin: 0; height: 100%; print-color-adjust: exact; font: 10pt -apple-system, system-ui, sans-serif; color: #17211e }}
@@ -16,12 +17,19 @@ h1 {{ font-size: 15pt; margin: 0 }} svg {{ flex: 1; min-height: 0; width: 100% }
 
 
 def find_browser():
-    for folder in ("/Applications", os.path.expanduser("~/Applications")):
-        for name in BROWSERS:
-            path = f"{folder}/{name}.app/Contents/MacOS/{name}"
-            if os.path.exists(path):
-                return path
+    if path := system.browser():
+        return path
     raise ValueError("The PDF export needs Chrome, Edge or Brave on this Mac. Save the map as SVG instead.")
+
+
+def finished(file):
+    """On Windows the browser may hand the work to another process and end before the file is complete."""
+    for _ in range(50 if system.WINDOWS else 1):
+        data = file.read_bytes() if file.exists() else b""
+        if data.startswith(b"%PDF") and b"%%EOF" in data[-32:]:
+            return data
+        time.sleep(0.2)
+    raise ValueError("The browser could not make the PDF. Save the map as SVG instead.")
 
 
 def make(svg, title, note, wide):
@@ -38,8 +46,6 @@ def make(svg, title, note, wide):
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
         except subprocess.TimeoutExpired:
             pass        # it may have written the file and only failed to quit
-        if not out.exists() or not (data := out.read_bytes()).startswith(b"%PDF"):
-            raise ValueError("The browser could not make the PDF. Save the map as SVG instead.")
-        return data
+        return finished(out)
     finally:
         shutil.rmtree(folder, ignore_errors=True)

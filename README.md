@@ -16,6 +16,7 @@ itself, identifies whatever you connect to its Ethernet port. A dashboard on you
 - **On your phone and other computers too.** Pair them by QR code. The data stays on the Mac, and the connection is private and encrypted, through [Tailscale](https://tailscale.com).
 - **Optional AI.** It guesses what a device is, gives an opinion about the whole network and answers questions. Use a Claude subscription, an Anthropic API key, or any OpenAI-compatible address such as a model on your own computer.
 - **Your data stays with you.** Everything is saved in one file on the Mac. Jackfield has no account and no telemetry.
+- **On macOS and Windows.** On Windows with a Raspberry Pi; the computer's own Ethernet port can be used on a Mac only, for now.
 - **Nothing to install besides Python.** Both programs use the standard library only.
 - **English and Ukrainian.**
 
@@ -27,13 +28,15 @@ cd jackfield
 ./jackfield --demo
 ```
 
-The demo opens an invented home network with a simulated Pi. Nothing is saved.
+On Windows, run `.\jackfield.cmd --demo`. The demo opens an invented home network with a simulated Pi. Nothing is saved.
 
 ## What you need
 
-- A Mac with Python 3.9 or later. The one from Apple's Command Line Tools (`xcode-select --install`) is enough, except for [reading the lists of a MikroTik](docs/mikrotik.md), which needs Python 3.10 or later from [python.org](https://www.python.org/downloads/) or Homebrew.
+- A Mac, or a PC with Windows 11. Where these pages say "the Mac", the same is true for the PC unless they say otherwise.
+- On Windows: Python 3.9 or later from [python.org](https://www.python.org/downloads/) and Windows' OpenSSH Client. [Getting started](docs/getting-started.md#windows) has the steps.
+- On a Mac: Python 3.9 or later. The one from Apple's Command Line Tools (`xcode-select --install`) is enough, except for [reading the lists of a MikroTik](docs/mikrotik.md), which needs Python 3.10 or later from [python.org](https://www.python.org/downloads/) or Homebrew.
 - One of these to connect the devices to:
-  - **The Mac itself**, with an Ethernet port or a USB-Ethernet adapter, Wi-Fi for its own connection, and an administrator password once. It needs Apple's Command Line Tools.
+  - **The Mac itself** (not yet a PC), with an Ethernet port or a USB-Ethernet adapter, Wi-Fi for its own connection, and an administrator password once. It needs Apple's Command Line Tools.
   - **A Raspberry Pi** with an Ethernet port and Raspberry Pi OS 12 (Bookworm) or later, connected by **Wi-Fi**, with SSH access by key and `sudo` without a password.
 - Chrome, Edge or Brave for "Save as PDF" only.
 
@@ -73,7 +76,7 @@ With a Raspberry Pi:
 - One device at a time: it identifies what is on its cable. It does not scan a network from afar.
 - An unmanaged switch or a hub never says that it is there. It is assumed when several devices answer through one cable; behind a router, add it by hand.
 - A device with a fixed address that sends nothing and answers nothing may show only its MAC address.
-- The control center runs on macOS only, because it keeps passwords in the Keychain.
+- The control center runs on macOS and Windows, because it keeps passwords in the Keychain or the Credential Manager. Linux is not supported yet.
 
 **Use it only on networks and devices that are yours or that you may examine.**
 

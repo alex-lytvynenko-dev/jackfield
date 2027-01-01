@@ -10,11 +10,15 @@ permissions:
 
 jobs:
   tests:
-    runs-on: ubuntu-24.04  # newer images have no Python 3.9
+    runs-on: ${{ matrix.system }}
     timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
+        system: [ubuntu-24.04, windows-2025, macos-15]  # newer images of Ubuntu have no Python 3.9
         python: ["3.9", "3.13"]
+        exclude:
+          - {system: macos-15, python: "3.9"}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-python@v6

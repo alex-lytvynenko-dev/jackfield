@@ -4,6 +4,7 @@ import json
 import mimetypes
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -13,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import ai, demo, pdf
+from . import ai, demo, pdf, system
 from .link import HOST, PI_HOST, PORT_HELPER, THIS_MAC, Installer, Link, control, mac_ports, probe_of
 from .routers import Routers, forget_password
 from .sharing import ALLOWED, COOKIE, NotPaired, Sharing
@@ -77,7 +78,7 @@ class App:
             providers[name] = {"label": base["label"], "model": chosen.get("model", base["model"]),
                                "url": chosen.get("url", base.get("url")),
                                "has_key": bool(ai.read_key(name)) if name != "claude" else None}
-        return {"pi_host": self.store.setting("pi_host", PI_HOST), "probe": self.store.setting("probe", "pi"), "mac_port": self.store.setting("mac_port", ""),
+        return {"pi_host": self.store.setting("pi_host", PI_HOST), "direct": system.DIRECT, "probe": self.store.setting("probe", "pi") if system.DIRECT else "pi", "mac_port": self.store.setting("mac_port", ""),
                 "mac_ports": {} if self.demo else mac_ports(), "mac_ready": os.path.exists(PORT_HELPER), "provider": saved.get("provider", "claude"),
                 "auto": saved.get("auto", True), "providers": providers}
 
@@ -86,7 +87,7 @@ class App:
         if not HOST.match(host):
             raise ValueError("The SSH host may hold letters, digits and . _ @ : - only.")
         probe, port = new.get("probe", "pi"), str(new.get("mac_port") or "")
-        if probe not in ("pi", "mac") or port and not re.fullmatch(r"en\d+", port):
+        if probe not in ("pi", "mac") or probe == "mac" and not system.DIRECT or port and not re.fullmatch(r"en\d+", port):
             raise ValueError("Unknown probe.")
         if new.get("provider") not in ai.PROVIDERS:
             raise ValueError("Unknown provider.")
@@ -326,8 +327,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {"error": "not found"})
         data = file.read_bytes()
         if file.name == "index.html":       # the page knows from the start which version it is
-            data = data.replace(b"<html ", b'<html data-page="%s" ' % page_version().encode(), 1)
-        kind = {".webmanifest": "application/manifest+json", ".js": "text/javascript"}.get(file.suffix) or mimetypes.guess_type(file.name)[0]
+            data = data.replace(b"<html ", b'<html data-page="%s" data-system="%s" ' % (page_version().encode(), system.NAME.encode()), 1)
+        kind = {".webmanifest": "application/manifest+json", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}.get(file.suffix) or mimetypes.guess_type(file.name)[0]
         self.reply(200, data, kind or "application/octet-stream", self.renewed() if file.name == "index.html" else None)
 
     def renewed(self):
@@ -381,6 +382,12 @@ class Remote(Handler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = not system.WINDOWS        # there it would let two programs share the port
+
+    def server_bind(self):
+        if system.WINDOWS:
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
     def handle_error(self, request, client_address):
         pass  # a closed browser tab
@@ -401,7 +408,10 @@ def main():
     if a.demo:
         a.data = demo.prepare()
     Handler.app, Handler.port = App(a.data, a.demo, a.port + 2), a.port
-    server = Server(("127.0.0.1", a.port), Handler)
+    try:
+        server = Server(("127.0.0.1", a.port), Handler)
+    except OSError as e:
+        sys.exit(f"Port {a.port} is in use, perhaps by a Jackfield that is running already: http://localhost:{a.port}   ({e})")
     Handler.app.link.start()
     if not a.demo:
         threading.Thread(target=Handler.app.keep_copies, daemon=True).start()

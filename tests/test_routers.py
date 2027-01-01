@@ -1,4 +1,6 @@
 """Reading the address lists of a MikroTik, against tests/fake_mikrotik.py."""
+import os
+import shlex
 import shutil
 import ssl
 import socket
@@ -15,8 +17,59 @@ from fake_mikrotik import Router                # noqa: E402
 from jackfield import routers                  # noqa: E402
 from jackfield.store import Store              # noqa: E402
 
+REAL_THROUGH = routers.through_probe
 MIKROTIK, WAN, GATEWAY, PHONE = "4c:5e:0c:10:20:42", "4c:5e:0c:10:20:41", "c0:74:ad:00:20:06", "c0:74:ad:00:20:07"
 PI, LAPTOP, OTHER = "d8:3a:dd:00:40:01", "00:1b:21:00:00:54", "00:1b:21:00:00:55"
+
+
+# What the agent does for "connect IP PORT": it says who it is, then passes everything on.
+RELAY = """
+import json, os, socket, sys, threading
+s = socket.create_connection(("127.0.0.1", int(sys.argv[1])))
+sys.stdout.buffer.write(json.dumps({"mac": "pi", "arguments": sys.argv[2:]}).encode() + b"\\n"); sys.stdout.buffer.flush()
+def up():
+    while data := os.read(0, 65536):
+        s.sendall(data)
+    s.shutdown(socket.SHUT_WR)
+threading.Thread(target=up, daemon=True).start()
+while data := s.recv(65536):
+    sys.stdout.buffer.write(data); sys.stdout.buffer.flush()
+"""
+
+
+def through_agent(port):
+    return mock.patch.dict(os.environ, JACKFIELD_AGENT_COMMAND=shlex.join([sys.executable, "-c", RELAY, str(port)]))
+
+
+class Through(unittest.TestCase):
+    """The connection that the agent passes on, without a router."""
+    store = mock.Mock(setting=lambda key, default=None: default)
+
+    def test_much_data_both_ways(self):
+        listener, data = socket.create_server(("127.0.0.1", 0)), os.urandom(1 << 20)
+        self.addCleanup(listener.close)
+
+        def echo():
+            s, _ = listener.accept()
+            with s:
+                while part := s.recv(65536):
+                    s.sendall(part)
+        threading.Thread(target=echo, daemon=True).start()
+
+        def work(s, about):
+            self.assertEqual((about["mac"], about["arguments"]), ("pi", ["connect", "10.0.0.1", "8729"]))
+            threading.Thread(target=s.sendall, args=(data,), daemon=True).start()
+            got = b""
+            while len(got) < len(data):
+                got += s.recv(65536)
+            return got
+        with through_agent(listener.getsockname()[1]):
+            self.assertEqual(routers.through_probe(self.store, "10.0.0.1", work), data)
+
+    def test_an_agent_that_ends(self):
+        command = shlex.join([sys.executable, "-c", "import sys; sys.exit('cannot reach the agent: gone')"])
+        with mock.patch.dict(os.environ, JACKFIELD_AGENT_COMMAND=command), self.assertRaisesRegex(routers.RouterError, "cannot reach the agent"):
+            routers.through_probe(self.store, "10.0.0.1", lambda *_: None)
 
 
 @unittest.skipUnless(shutil.which("openssl") and "LibreSSL" not in ssl.OPENSSL_VERSION, "needs openssl, and a Python that is built with it")
@@ -56,6 +109,11 @@ class Reading(unittest.TestCase):
         self.seq += 1
         return self.s.apply({"seq": self.seq, "type": "findings", "session": sid, "time": 100.0 + self.seq, "kind": kind, "others": [],
                              "primary": {"mac": mac, **facts}, **({"neighbor": neighbor} if neighbor else {})}, "e1")
+
+    def test_encrypted_through_the_agent(self):
+        with through_agent(self.router.server_address[1]):
+            found = REAL_THROUGH(self.s, "10.20.30.49", lambda s, about: routers.read_lists(s, "jackfield", "secret"))
+        self.assertEqual(len(found["leases"]), 3)
 
     def read(self, password="secret"):
         self.s.set_router_login(self.box, "jackfield", "x")

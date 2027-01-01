@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The first start asks whether devices are plugged into this Mac or a Raspberry Pi.
 - The map can be zoomed and moved by finger, trackpad and mouse. On a touch screen, hold a device to drag it.
 - A daily copy of the database in `data/backups`; the last 14 are kept.
+- Windows: the control center runs on Windows 11 with a Raspberry Pi as the analyzer. Started with `jackfield.cmd`; passwords are in the Credential Manager. The PC's own Ethernet port is not supported yet.
 - Networks, devices and ports have permanent IDs in the database, as a basis for the exchange between copies. The old file is kept as `jackfield.db.before-sharing`.
 
 ## [0.1.0] - 2026-12-23

@@ -16,9 +16,10 @@ or press **Set up this Mac again**. The log is `/var/log/jackfield.port.log`.
 | Reason | What to do |
 |---|---|
 | Host is down, timed out | The Pi is off or not on the Wi-Fi. The dashboard connects by itself when it is back |
-| The Pi refused the sign-in | Set up the key with `ssh-copy-id` |
+| The Pi refused the sign-in | Set up the key with `ssh-copy-id`, or on Windows as in [Getting started](getting-started.md#windows) |
 | This Pi is new to your Mac | Sign in once with `ssh` in Terminal and confirm its key |
 | The agent is not installed | Install it in Setup |
+| The program ssh is missing | On Windows, add **OpenSSH Client** in Settings, System, Optional features, and start Jackfield again |
 
 **The installer says that the connection runs over the Ethernet port.** Connect the Pi by Wi-Fi and use its Wi-Fi address.
 
@@ -33,6 +34,6 @@ cable in, or type the address in.
 
 **"Save as PDF" finds no browser.** Install Chrome, Edge or Brave, or use **Save as SVG**.
 
-**"Claude Code was not found on this Mac."** Install Claude Code and sign in, or choose another provider in Setup.
+**"Claude Code was not found on this Mac."** Install Claude Code and sign in, or on Windows use its own installer instead of npm's, or choose another provider in Setup.
 
 **What the agent is doing.** On the Pi: `sudo journalctl -u jackfield-agent -n 50`.

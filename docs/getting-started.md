@@ -1,6 +1,27 @@
 # Getting started
 
-Devices are connected either to this Mac or to a Raspberry Pi. Everything else is the same, and you can switch between the two in **Setup** at any time.
+Devices are connected either to this Mac or to a Raspberry Pi. On Windows, start with [Windows](#windows). Everything else is the same, and you can switch between the two in **Setup** at any time.
+
+## Windows
+
+Jackfield runs on Windows 11 with a Raspberry Pi as the analyzer. The PC's own Ethernet port cannot be used yet.
+
+1. Install Python 3.9 or later from [python.org](https://www.python.org/downloads/).
+2. Check that `ssh` works in Terminal. If it is not found, add **OpenSSH Client** in Settings, System, Optional features.
+3. Get Jackfield with Git, or download the ZIP file from GitHub and extract it.
+4. Give the Pi your SSH key, in PowerShell. The first line makes a key and is not needed if you have one; press Enter when it asks for a passphrase:
+
+   ```powershell
+   ssh-keygen -t ed25519
+   type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh user@raspberrypi.local "mkdir -p -m 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+   ```
+
+5. Check that `ssh user@raspberrypi.local` signs in without a password.
+6. Double-click `jackfield.cmd`, or run `.\jackfield.cmd` in Terminal. It opens http://localhost:8790 and runs until you close its window.
+7. In **Setup**, enter the Pi's SSH host and press **Install or update the agent**.
+
+On the rest of this page, `.\jackfield.cmd` takes the place of `./jackfield`, and `py agent\install.py` that of `agent/install.sh`.
+API keys and router passwords are in the Credential Manager, where they begin with `jackfield/`.
 
 ## Use this Mac
 

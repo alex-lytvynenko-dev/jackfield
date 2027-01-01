@@ -6,7 +6,8 @@
 - `/var/lib/jackfield` on the Pi, or `data/this-mac` on the Mac, holds a log of recent plug-ins.
 - `data/backups` holds the daily copies of the database, also not encrypted.
 - A paired phone or computer keeps a copy of the network it had open, in its browser.
-- API keys and router passwords are in the macOS Keychain, under the name `jackfield`.
+- API keys and router passwords are in the macOS Keychain under the name `jackfield`, or in the Credential Manager of Windows, where they begin with `jackfield/`.
+- On Windows the data folder has the permissions of the folder that Jackfield is in. Keep it in your user folder, so that other users of the PC cannot read it.
 - Saved network files, PDFs and SVGs contain names and addresses. Think before you share them.
 
 ## What leaves your Mac

@@ -7,15 +7,15 @@ import json
 import os
 import re
 import secrets
-import shutil
+import shlex
 import subprocess
 import threading
 import time
 
+from . import system
 from .ai import AIError
 
 PUBLIC_PORT = 8790              # in the HTTPS address. Not 443, which the owner may use for something else
-APPS = ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"]
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"       # without those that look alike
 CODE_LASTS, TRIES = 600, 5
 COOKIE = "jackfield"
@@ -30,11 +30,11 @@ class NotPaired(Exception):
 
 def tailscale(*arguments, timeout=15):
     """Runs Tailscale's command. Returns whether it worked and what it said. Without its HTTPS turned on, it prints a link and waits."""
-    program = os.environ.get("JACKFIELD_TAILSCALE") or shutil.which("tailscale") or next((a for a in APPS if os.path.exists(a)), None)
-    if not program:
+    program = shlex.split(os.environ.get("JACKFIELD_TAILSCALE", "")) or [system.tailscale()]
+    if not program[0]:
         raise ValueError("Tailscale is not installed on this Mac.")
     try:
-        p = subprocess.run([program, *arguments], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+        p = subprocess.run([*program, *arguments], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
                            timeout=timeout, env={**os.environ, "TAILSCALE_BE_CLI": "1"})
         return p.returncode == 0, p.stdout
     except subprocess.TimeoutExpired as e:

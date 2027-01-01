@@ -13,6 +13,8 @@ import time
 from collections import deque
 from pathlib import Path
 
+from . import system
+
 PI_HOST = "raspberrypi.local"       # the name a new Raspberry Pi has; Setup changes it
 AGENT = Path(__file__).parents[2] / "agent"
 THIS_MAC = "this Mac"               # stands where the SSH host of a Pi would, and cannot be one because of the space
@@ -28,7 +30,7 @@ def on_pi(arguments):
 
 def probe_of(store):
     """The SSH host of the Pi, or THIS_MAC."""
-    return THIS_MAC if store.setting("probe", "pi") == "mac" else store.setting("pi_host", PI_HOST)
+    return THIS_MAC if system.DIRECT and store.setting("probe", "pi") == "mac" else store.setting("pi_host", PI_HOST)
 
 
 def agent_command(store, arguments, *ssh_options):
@@ -47,11 +49,13 @@ def agent_command(store, arguments, *ssh_options):
         return [sys.executable, "-m", "jackfield_agent", verb, *rest, "--socket", sock], AGENT
     if not HOST.match(host):
         raise OSError("The SSH host in Setup is not valid.")
-    return ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", *ssh_options, "-o", "ForwardAgent=no", host, on_pi(arguments)], None
+    return [system.ssh(), "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", *ssh_options, "-o", "ForwardAgent=no", host, on_pi(arguments)], None
 
 
 def mac_ports():
     """{device: name} of the Ethernet ports of this Mac."""
+    if not system.DIRECT:
+        return {}
     try:
         return json.loads(subprocess.run([sys.executable, "-c", "import json; from jackfield_agent import macport; print(json.dumps(macport.ethernet_ports()))"],
                                          cwd=AGENT, capture_output=True, text=True, timeout=20).stdout)
@@ -110,6 +114,8 @@ class Link:
                 continue
             try:
                 error = self._session()
+            except FileNotFoundError:
+                error = NO_SSH if not here else "The connection closed."
             except (OSError, ValueError, KeyError) as e:
                 error = str(e)
             if self.restarting.is_set():
@@ -163,6 +169,9 @@ class Link:
         return text if self.host == THIS_MAC else explain(text)
 
 
+NO_SSH = "The program ssh is missing on this Mac. On Windows, add OpenSSH Client under Optional features."
+
+
 def explain(text):
     if "not found" in text:
         return "The agent is not installed on this Pi yet. Install it in Setup."
@@ -178,9 +187,11 @@ def control(host, action):
     if action not in ("start", "stop") or not HOST.match(host):
         raise ValueError("Unknown action or host.")
     try:
-        p = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host,
+        p = subprocess.run([system.ssh(), "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host,
                             f"n=jackfield-agent; systemctl cat $n >/dev/null 2>&1 || n=rpa-agent; sudo -n systemctl {action} $n"],
-                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+                           input="", capture_output=True, encoding="utf-8", errors="replace", timeout=30)
+    except FileNotFoundError:
+        raise ValueError(NO_SSH) from None
     except subprocess.TimeoutExpired:
         raise ValueError("The Pi did not answer in time.") from None
     if p.returncode:
@@ -206,7 +217,7 @@ def admin_error(line):
 
 
 class Installer:
-    """Puts the agent on a Pi with agent/install.sh, or prepares this Mac with agent/install-mac.sh. Removes both as well."""
+    """Puts the agent on a Pi with agent/install.py, or prepares this Mac with agent/install-mac.sh. Removes both as well."""
 
     def __init__(self, store, done):
         self.store, self.done, self.job = store, done, None
@@ -227,10 +238,10 @@ class Installer:
             argv = ["osascript", "-e", AS_ADMIN, str(AGENT / "install-mac.sh"), str(os.getuid()), action,
                     PROMPTS[action].get(self.store.setting("lang", "en"), PROMPTS[action]["en"])]
         else:
-            argv = ["sh", str(AGENT / "install.sh"), host] + (["remove"] if remove else [])
+            argv = [sys.executable, str(AGENT / "install.py"), host] + (["remove"] if remove else [])
         ok = False
         try:
-            p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
             timer = threading.Timer(300 if here else 120, p.kill)
             timer.start()
             for line in p.stdout:

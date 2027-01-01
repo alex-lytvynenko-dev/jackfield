@@ -14,6 +14,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+if sys.platform == "win32":
+    raise unittest.SkipTest("there is no direct connection on Windows yet")
+
 ROOT = Path(__file__).parents[1]
 sys.path[:0] = [str(ROOT / "agent"), str(ROOT / "center"), str(ROOT / "tests")]
 from jackfield import link                              # noqa: E402

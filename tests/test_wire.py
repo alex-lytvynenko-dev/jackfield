@@ -26,6 +26,7 @@ class Namespace:
         return await self.w.ask(ip, port, payload, wait)
 
 
+@unittest.skipIf(sys.platform == "win32", "the agent does not run on Windows yet")
 class Wire(unittest.TestCase):
     def play(self, job, **device):
         async def go():

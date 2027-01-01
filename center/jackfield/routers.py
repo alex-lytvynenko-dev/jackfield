@@ -3,6 +3,7 @@
 The Mac signs in itself. The Pi only passes the encrypted connection (api-ssl) on through its Ethernet port, so
 the password never reaches the Pi. Nothing but "print" commands is ever sent: the router is not changed."""
 import base64
+import contextlib
 import ipaddress
 import json
 import re
@@ -13,7 +14,8 @@ import threading
 import time
 import uuid
 
-from .link import agent_command, explain
+from . import system
+from .link import NO_SSH, agent_command, explain
 from .ports import MAC, port_number
 
 PORT = 8729
@@ -22,7 +24,6 @@ LISTS = {"leases": ("/ip/dhcp-server/lease/print", "address,active-address,mac-a
          "addresses": ("/ip/address/print", "address,interface,disabled"),
          "interfaces": ("/interface/print", "name,default-name,mac-address,type"),
          "hosts": ("/interface/bridge/host/print", "mac-address,on-interface,interface,local")}
-SERVICE = "jackfield"
 
 
 class RouterError(ValueError):
@@ -140,23 +141,20 @@ def digest(lists, skip=()):
     return {"entries": [e for m, e in sorted(entries.items(), key=lambda x: [int(n) for n in x[1]["ip"].split(".")]) if m not in own | set(skip)][:500], "ports": ports}
 
 
-# ---------------------------------------------------------------- the password, in the Keychain of the Mac
+# ---------------------------------------------------------------- the password, kept where the computer keeps secrets
 
 def read_password(account):
-    p = subprocess.run(["security", "find-generic-password", "-s", SERVICE, "-a", account, "-w"], capture_output=True, text=True)
-    return base64.b64decode(p.stdout.strip()).decode() if p.returncode == 0 else None
+    code = system.read_secret(account)
+    return None if code is None else base64.b64decode(code).decode()
 
 
 def save_password(account, password):
-    # Through standard input, so that it never shows up in the process list.
-    code = base64.b64encode(password.encode()).decode()
-    p = subprocess.run(["security", "-i"], capture_output=True, text=True, input=f'add-generic-password -U -s {SERVICE} -a {account} -w "{code}"\n')
-    if p.returncode or read_password(account) != password:
+    if not system.save_secret(account, base64.b64encode(password.encode()).decode()):
         raise ValueError("The Keychain did not accept the password.")
 
 
 def forget_password(account):
-    subprocess.run(["security", "delete-generic-password", "-s", SERVICE, "-a", account], capture_output=True)
+    system.forget_secret(account)
 
 
 # ---------------------------------------------------------------- through the Pi
@@ -165,15 +163,39 @@ REFUSALS = {"closed": "The router does not answer on port 8729 (api-ssl). Turn t
             "address": "The analyzer has no address in the network of this router yet.", "cable": "Connect the analyzer to this router first."}
 
 
+def join(program, sock):
+    """Passes on what either of the two says, until one has nothing more to say. Windows cannot give a program a socket to speak through."""
+    def up():
+        with contextlib.suppress(OSError):
+            while data := sock.recv(65536):
+                program.stdin.write(data)
+                program.stdin.flush()
+        with contextlib.suppress(OSError):
+            program.stdin.close()
+
+    def down():
+        with contextlib.suppress(OSError, ValueError):
+            while data := program.stdout.read1(65536):
+                sock.sendall(data)
+        with contextlib.suppress(OSError):
+            sock.shutdown(socket.SHUT_WR)
+    jobs = [threading.Thread(target=job, daemon=True) for job in (up, down)]
+    for job in jobs:
+        job.start()
+    return jobs
+
+
 def through_probe(store, ip, work):
     """Runs work(socket, about the probe) on a connection to the router."""
     try:
         argv, folder = agent_command(store, f"connect {ip} {PORT}")
+        p = subprocess.Popen(argv, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except FileNotFoundError:
+        raise RouterError(NO_SSH) from None
     except OSError as e:
         raise RouterError(str(e)) from None
     ours, theirs = socket.socketpair()
-    p = subprocess.Popen(argv, cwd=folder, stdin=theirs, stdout=theirs, stderr=subprocess.PIPE)
-    theirs.close()
+    jobs = join(p, theirs)
     try:
         ours.settimeout(20)
         line = b""
@@ -197,6 +219,10 @@ def through_probe(store, ip, work):
         ours.close()
         p.kill()
         p.wait()
+        for job in jobs:
+            job.join(5)
+        theirs.close()
+        p.stdout.close()
         p.stderr.close()
 
 

@@ -3,13 +3,14 @@ import json
 import os
 import queue
 import re
-import shutil
 import subprocess
 import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
+
+from . import system
 
 TYPES = ["router", "switch", "hub", "access point", "modem", "nas", "server", "computer", "laptop", "control station", "phone", "tablet", "tv",
          "media player", "speaker", "game console", "printer", "camera", "smart home", "microcontroller", "voip phone", "voip gateway",
@@ -143,10 +144,8 @@ def parse(text):
 
 
 def find_claude():
-    for path in (shutil.which("claude"), os.path.expanduser("~/.local/bin/claude"), "/opt/homebrew/bin/claude",
-                 "/usr/local/bin/claude"):
-        if path and os.path.exists(path):
-            return path
+    if path := system.claude():
+        return path
     raise AIError("Claude Code was not found on this Mac.")
 
 
@@ -158,7 +157,7 @@ def ask_claude(config, prompt, system, schema=None):
             "--model", config["model"] or "sonnet"]
     with tempfile.TemporaryDirectory() as empty:
         try:
-            p = subprocess.run(argv, input=prompt, capture_output=True, text=True, timeout=180, env=env, cwd=empty)
+            p = subprocess.run(argv, input=prompt, capture_output=True, encoding="utf-8", errors="replace", timeout=180, env=env, cwd=empty)
         except subprocess.TimeoutExpired:
             raise AIError("Claude did not answer within 3 minutes.") from None
     try:
@@ -219,27 +218,21 @@ def ask_openai(config, prompt, system, schema=None):
 ASK = {"claude": ask_claude, "anthropic": ask_anthropic, "openai": ask_openai}
 
 
-# ---------------------------------------------------------------- keys, kept in the macOS Keychain
+# ---------------------------------------------------------------- keys, kept where the computer keeps secrets
 
 def read_key(provider):
-    p = subprocess.run(["security", "find-generic-password", "-s", "jackfield", "-a", provider, "-w"],
-                       capture_output=True, text=True)
-    return p.stdout.strip() if p.returncode == 0 else ""
+    return system.read_secret(provider) or ""
 
 
 def save_key(provider, key):
     if provider not in PROVIDERS or not re.fullmatch(r"[\x21-\x7e]{8,500}", key) or '"' in key or "\\" in key:
         raise ValueError("That does not look like an API key.")
-    # Through standard input, so that the key never shows up in the process list.
-    p = subprocess.run(["security", "-i"], capture_output=True, text=True,
-                       input=f'add-generic-password -U -s jackfield -a {provider} -w "{key}"\n')
-    if p.returncode or read_key(provider) != key:
+    if not system.save_secret(provider, key):
         raise ValueError("The Keychain did not accept the key.")
 
 
 def delete_key(provider):
-    subprocess.run(["security", "delete-generic-password", "-s", "jackfield", "-a", provider],
-                   capture_output=True)
+    system.forget_secret(provider)
 
 
 # ---------------------------------------------------------------- queue
