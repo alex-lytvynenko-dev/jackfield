@@ -16,8 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, ai, demo, pdf, system
-from .link import HOST, PI_HOST, PORT_HELPER, THIS_MAC, Installer, Link, control, mac_ports, probe_of
+from . import __version__, ai, background, demo, pdf, system
+from .link import HOST, PI_HOST, PORT_HELPER, THIS_MAC, Installer, Link, control, mac_ports, obstacles, probe_of
 from .move import move
 from .routers import Routers, forget_password
 from .sharing import ALLOWED, COOKIE, NotPaired, Sharing
@@ -35,6 +35,7 @@ def page_version():
 class App:
     def __init__(self, data, demo=False, share_port=8792):
         self.demo = demo
+        self.ordinary, self.end = False, None        # main() sets both: with the usual data and port, and how to quit
         os.makedirs(data, mode=0o700, exist_ok=True)
         self.store = Store(os.path.join(data, "jackfield.db"))
         self.guesser = ai.Guesser(self.store)
@@ -92,7 +93,7 @@ class App:
                                "url": chosen.get("url", base.get("url")),
                                "has_key": bool(ai.read_key(name)) if name != "claude" else None}
         return {"pi_host": self.store.setting("pi_host", PI_HOST), "direct": system.DIRECT, "probe": self.store.setting("probe", "pi") if system.DIRECT else "pi", "mac_port": self.store.setting("mac_port", ""),
-                "mac_ports": {} if self.demo else mac_ports(), "mac_ready": os.path.exists(PORT_HELPER), "secrets_file": None if self.demo else system.secrets_file(), "provider": saved.get("provider", "claude"),
+                "mac_ports": {} if self.demo else mac_ports(), "mac_ready": os.path.exists(PORT_HELPER), "obstacles": {"only": [], "lacks": None} if self.demo else obstacles(), "login": self.ordinary and background.at_login(), "secrets_file": None if self.demo else system.secrets_file(), "provider": saved.get("provider", "claude"),
                 "auto": saved.get("auto", False), "updates": self.updates.wanted(), "version": __version__, "providers": providers, **self.places()}
 
     def places(self):
@@ -215,6 +216,11 @@ class App:
             return {"undo": s.undoable(lambda: s.delete_many(ids), accounts, s.called(ids))}
         elif path == "/api/guessing":       # the other question at the first start
             self.allow_guesses(bool(body.get("auto")))
+        elif path == "/api/login" and self.ordinary:
+            background.start_at_login(bool(body.get("on")))
+            return {"on": background.at_login()}
+        elif path == "/api/quit" and self.ordinary and self.end:
+            threading.Timer(0.3, self.end).start()      # after the answer
         elif path == "/api/folder":
             system.show_folder(self.places()["data"])
         elif path == "/api/demo/plug" and self.demo:
@@ -452,8 +458,15 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--demo", action="store_true", help="an invented network and a simulated Pi; nothing is kept")
     parser.add_argument("--until-closed", action="store_true", help="end when the standard input closes; the Mac app uses this")
+    parser.add_argument("--background", action="store_true", help="on Linux: run without this terminal, and open the dashboard")
     a = parser.parse_args()
+    ordinary = system.LINUX and not (a.port or a.data or a.demo)
     a.port = a.port or (8791 if a.demo else 8790)
+    if a.background and ordinary and background.start(a.port):
+        print(f"Jackfield runs in the background: http://localhost:{a.port}   (to end it, open Setup and press Quit Jackfield)")
+        if not a.no_browser:
+            webbrowser.open(f"http://localhost:{a.port}")
+        return
     if a.demo:
         a.data = demo.prepare()
     try:        # before the data is touched: a Jackfield that runs already may be using it
@@ -468,6 +481,7 @@ def main():
         except (OSError, shutil.Error, sqlite3.Error) as e:
             sys.exit(f"The data could not be copied from {old} to {a.data}, so nothing was changed: {e}")
     Handler.app, Handler.port = App(a.data, a.demo, a.port + 2), a.port
+    Handler.app.ordinary, Handler.app.end = ordinary, server.shutdown
     if moved:
         Handler.app.store.set_setting("old_data", old)
         print(f"Your data is now in {a.data}. The old copy in {old} was left as it is.")

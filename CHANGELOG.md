@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-02
+
 ### Added
 
 - A Mac app, made with `mac/build.sh`: a window of its own, a symbol in the menu bar, and a start at login. To update it, get the new files and run `mac/build.sh` again.
@@ -20,7 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Several devices can be added at once, also from a pasted list, and several can be chosen to set their room or type, connect them or delete them.
 - The demo has a button that plugs in another device.
 - Windows: the control center runs on Windows 11 with a Raspberry Pi as the analyzer. Started with `jackfield.cmd`; passwords are in the Credential Manager. The PC's own Ethernet port is not supported yet.
-- Linux: the control center runs on a PC with Linux, with a Raspberry Pi or the PC's own Ethernet port as the analyzer. Passwords are in the keyring of the desktop, or without one in a file for your account only.
+- Linux: the control center runs on a PC with Linux, with a Raspberry Pi or the PC's own Ethernet port as the analyzer. Passwords are in the keyring of the desktop, or without one in a file for your account only. From the menu of applications it runs in the background, and it can start at login.
 - Networks, devices and ports have permanent IDs in the database, as a basis for the exchange between copies. The old file is kept as `jackfield.db.before-sharing`.
 
 ### Changed
@@ -28,6 +30,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The data is in a folder of its own, `~/Library/Application Support/Jackfield` on a Mac. It is copied from `data` at the first start; the old folder stays as it was.
 - The AI guesses only after you have agreed to it. Who saved Setup before keeps that choice.
 - Without an analyzer the status says "Not set up yet" instead of "Pi offline", and the choice made at the first start is kept at once.
+
+### Not tried for real yet
+
+- Phones and other computers: not with a real phone or a real Tailscale network.
+- Linux: only in a virtual machine with a simulated cable.
+- Windows: only under Wine and by automated tests, not by hand on a real PC.
 
 ## [0.1.0] - 2026-12-23
 

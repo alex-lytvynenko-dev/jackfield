@@ -65,6 +65,34 @@ def mac_ports():
         return {}
 
 
+CHECK = """import json
+from jackfield_agent import netif
+ways = netif.ways_out()
+print(json.dumps([p for p in netif.ethernet_ports() if netif.only_way_out(p, ways)]))"""
+
+
+def obstacles():
+    """What would keep this computer's own port from working, for Setup to say before it asks for a password: the ports that are its only
+    connection, and what its Linux lacks."""
+    if not system.LINUX:
+        return {"only": [], "lacks": None}
+    try:
+        only = json.loads(subprocess.run([sys.executable, "-c", CHECK], cwd=AGENT, capture_output=True, text=True, timeout=20).stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        only = []
+    lacks = None
+    if not os.path.isdir("/run/systemd/system"):
+        lacks = "The direct connection needs systemd and iproute2."
+    else:       # the one that agent/install-linux.sh uses
+        try:
+            version = subprocess.run(["/usr/bin/python3", "-I", "-c", "import sys; print(*sys.version_info[:2])"], capture_output=True, text=True, timeout=20).stdout.split()
+        except (OSError, subprocess.SubprocessError):
+            version = []
+        if not version or tuple(map(int, version)) < (3, 11):
+            lacks = "The direct connection needs Python 3.11 or newer as /usr/bin/python3."
+    return {"only": only, "lacks": lacks}
+
+
 class Link:
     def __init__(self, store, on_findings, on_ended):
         self.store, self.on_findings, self.on_ended = store, on_findings, on_ended

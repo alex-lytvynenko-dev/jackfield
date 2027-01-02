@@ -181,7 +181,7 @@ function drawWelcome(link) {
   const choose = (probe) => act(async () => { await api("probe", { probe }); await refresh(); if (state.asked) go("setup"); });
   $("#port").className = "";
   $("#port").replaceChildren(h("div.welcome", {}, h("h2", {}, t("What will you plug your devices into?")), h("p.soft", {}, t("Jackfield identifies whatever is at the other end of an Ethernet cable. Choose where that cable goes. You can change it later in Setup.")),
-    h("div.choice", {}, document.documentElement.dataset.system !== "windows" && h("button", { onclick: choose("mac") }, ui("laptop"), h("strong", {}, t("This Mac")), h("span.soft", {}, t("The quickest way. It needs an Ethernet port or a USB-Ethernet adapter, and Wi-Fi for the Mac itself."))),
+    h("div.choice", {}, document.documentElement.dataset.system !== "windows" && h("button", { onclick: choose("mac") }, ui("laptop"), h("strong", {}, t("This Mac")), h("span.soft", {}, t("The quickest way. It needs an Ethernet port or a USB-Ethernet adapter, and Wi-Fi or a second port for the Mac itself."))),
       h("button", { onclick: choose("pi") }, ui("chip"), h("strong", {}, t("A Raspberry Pi")), h("span.soft", {}, t("Carry it from device to device while the Mac stays where it is. It needs Wi-Fi and SSH.")))),
     h("p.soft", { style: "margin-top:16px" }, t`Is the analyzer on ${link.host} already? `, h("button.link", { onclick: act(() => api("reconnect", {})) }, t("Try now")))));
 }
@@ -901,10 +901,12 @@ async function drawSetup() {
   const c = await api("setup"); places = c;
   const form = h("form", { id: "setup", onsubmit: act(async (e) => { e.preventDefault(); await api("setup", c); toast("Saved."); draw(); }) });
   const thisMac = () => [
-    h("label", {}, t("Ethernet port"), h("select", { onchange: (e) => (c.mac_port = e.target.value) }, h("option", { value: "" }, t("Automatic: the one with a cable")), Object.entries({ ...(c.mac_port && { [c.mac_port]: t("not plugged in") }), ...c.mac_ports }).map(([port, name]) => h("option", { value: port, selected: port === c.mac_port }, `${name} (${port})`)))),
+    h("label", {}, t("Ethernet port"), h("select", { onchange: (e) => { c.mac_port = e.target.value; render(); drawInstall(); } }, h("option", { value: "" }, t("Automatic: the one with a cable")), Object.entries({ ...(c.mac_port && { [c.mac_port]: t("not plugged in") }), ...c.mac_ports }).map(([port, name]) => h("option", { value: port, selected: port === c.mac_port }, `${name} (${port})`)))),
     !Object.keys(c.mac_ports).length && h("p.soft", {}, t("This Mac has no Ethernet port right now. Plug in a USB-Ethernet adapter.")),
-    h("p.soft", {}, t("While the analyzer runs, macOS does not use this port, so the Mac needs Wi-Fi for its own connection. When the analyzer stops, the port is back in normal use.")),
-    h("div.row", {}, h("button", { type: "button", onclick: act(async () => { await api("setup", c); await api("install", { here: true }); }) }, c.mac_ready ? t("Set up this Mac again") : t("Set up this Mac")), c.mac_ready && h("button.danger", { type: "button", onclick: act(async () => { if (confirm(t("Remove the direct connection from this Mac? Saved findings stay."))) await api("install", { here: true, remove: true }); }) }, t("Remove it"))),
+    h("p.soft", {}, t("While the analyzer runs, macOS does not use this port, so the Mac needs Wi-Fi or a second port for its own connection. When the analyzer stops, the port is back in normal use.")),
+    c.obstacles.lacks && h("p.bad", {}, say(c.obstacles.lacks), " ", t("With a Raspberry Pi, Jackfield works here as it is.")),
+    !c.obstacles.lacks && (c.mac_port ? c.obstacles.only.includes(c.mac_port) : c.obstacles.only.length > 0 && c.obstacles.only.length === Object.keys(c.mac_ports).length) && h("p.bad", {}, say("This Mac has no other connection than its Ethernet port. Connect it by Wi-Fi or through a second port first.")),
+    h("div.row", {}, h("button", { type: "button", disabled: !!c.obstacles.lacks, onclick: act(async () => { await api("setup", c); await api("install", { here: true }); }) }, c.mac_ready ? t("Set up this Mac again") : t("Set up this Mac")), c.mac_ready && h("button.danger", { type: "button", onclick: act(async () => { if (confirm(t("Remove the direct connection from this Mac? Saved findings stay."))) await api("install", { here: true, remove: true }); }) }, t("Remove it"))),
     h("p.soft", {}, t("Needed once. macOS asks for an administrator password, because only an administrator may read an Ethernet port directly. The list of device vendors is downloaded as well."))];
   const render = () => {
     const p = c.providers[c.provider], bind = (o, k) => ({ value: o[k] || "", oninput: (e) => (o[k] = e.target.value) });
@@ -940,6 +942,12 @@ async function drawDeleted() {
 const shell = (ask) => window.webkit?.messageHandlers?.jackfield?.postMessage(ask);
 async function drawShell() {
   const now = await shell({}), box = $("#shell");
+  if (!now && box && typeof places?.login === "boolean") {     // on Linux the control center does it
+    const on = h("input", { type: "checkbox", checked: places.login, onchange: async () => { try { on.checked = (await api("login", { on: on.checked })).on; } catch (err) { on.checked = !on.checked; toast(err.message); } } });
+    box.replaceChildren(h("fieldset", {}, h("legend", {}, t("The app")), h("label.check", {}, on, t("Start Jackfield when you log in to the Mac")),
+      h("p.soft", {}, t("It then runs in the background, without a terminal, so that plug-ins are saved and paired phones can use it.")),
+      h("button", { type: "button", onclick: act(async () => { if (confirm(t("Quit Jackfield? Plug-ins are not saved and phones cannot use it until you start it again."))) await api("quit", {}); }) }, t("Quit Jackfield"))));
+  }
   if (!now || !box) return;
   const tick = h("input", { type: "checkbox", checked: now.login, onchange: async () => { try { tick.checked = (await shell({ login: tick.checked })).login; } catch (err) { tick.checked = !tick.checked; toast(err.message); } } });
   box.replaceChildren(h("fieldset", {}, h("legend", {}, t("The app")), h("label.check", {}, tick, t("Open Jackfield when you log in to the Mac")),

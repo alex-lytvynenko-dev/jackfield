@@ -5,6 +5,7 @@ import re
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 
 from . import __version__
@@ -36,8 +37,13 @@ class Updates:
 
     def look(self):
         request = urllib.request.Request(LATEST, headers={"User-Agent": "jackfield", "Accept": "application/vnd.github+json"})
-        with urllib.request.urlopen(request, timeout=15) as r:
-            found = json.loads(r.read(1 << 20))
+        try:
+            with urllib.request.urlopen(request, timeout=15) as r:
+                found = json.loads(r.read(1 << 20))
+        except urllib.error.HTTPError as e:
+            if e.code == 404:       # there is no release yet
+                return
+            raise
         if numbers(found.get("tag_name")):
             self.store.set_setting("latest", {"version": found["tag_name"], "page": found.get("html_url")})
             with self.store.lock:
@@ -49,7 +55,7 @@ class Updates:
                 self.store.set_setting("looked", time.time())
                 try:
                     self.look()
-                except (OSError, ValueError, KeyError) as e:       # offline, or no release yet
+                except (OSError, ValueError, KeyError) as e:       # offline
                     print(f"Looking for a new version failed: {e}", file=sys.stderr)
             time.sleep(600)
 

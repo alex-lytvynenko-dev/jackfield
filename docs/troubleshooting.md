@@ -6,12 +6,14 @@
 |---|---|
 | No Ethernet port was found | Plug in a USB-Ethernet adapter. It is noticed within a few seconds |
 | Not set up yet | Press **Set up this Mac** in Setup |
-| No other connection than its Ethernet port | Connect the Mac by Wi-Fi first. The analyzer does not take away its only connection |
+| No other connection than its Ethernet port | Connect the Mac by Wi-Fi or through a second port first. The analyzer does not take away its only connection |
 
 **The Mac's Ethernet port has no connection although the analyzer is stopped.** Its network service should be on in System Settings, Network. If it is off, switch it on there,
 or press **Set up this Mac again**. The log is `/var/log/jackfield.port.log`.
 
 **On Linux, the port is missing from the network settings.** The analyzer has it. Press **Stop analyzer** or end the control center. The log is in `journalctl -u "jackfield-port@*"`.
+
+**The direct connection needs Python 3.11 or newer.** Your Linux comes with an older one, as Ubuntu 22.04 does. Update Linux, or use a Raspberry Pi.
 
 **Linux could not ask for the administrator password.** Run `sudo agent/install-linux.sh` in the folder of Jackfield.
 

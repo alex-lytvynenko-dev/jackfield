@@ -25,14 +25,17 @@ API keys and router passwords are in the Credential Manager, where they begin wi
 
 ## Linux
 
-Jackfield runs on a PC with Linux, with a Raspberry Pi or the PC's own Ethernet port. It was tested with Ubuntu 24.04 in a virtual machine with a simulated cable, not yet on a real computer. Debian 12 and later should work as well.
+Jackfield runs on a PC with Linux, with a Raspberry Pi or the PC's own Ethernet port. It was tested with Ubuntu 24.04 in a virtual machine with a simulated cable, not yet on a real computer. Debian 12 and later should work as well. Ubuntu 22.04 and systems based on it, such as Linux Mint 21, have a Python older than 3.11, which is too old for the PC's own port. With a Raspberry Pi they work.
 
 1. Install what may be missing: `sudo apt install git openssh-client libsecret-tools`. The last one lets Jackfield keep passwords in the keyring of the desktop.
 2. Get Jackfield: `git clone https://github.com/alex-lytvynenko-dev/jackfield.git`.
-3. Run `./jackfield` in its folder. It opens http://localhost:8790 and runs until you press Ctrl+C. `linux/menu.sh` puts it into the menu of applications.
+3. In its folder, run `linux/menu.sh` once. Then open **Jackfield** from the menu of applications. It runs in the background and opens http://localhost:8790. Without a desktop, run `./jackfield`, which runs until you press Ctrl+C.
 4. In **Setup**, choose where your devices are plugged in:
    - **this PC, directly**: press **Set up this PC**. Linux asks for an administrator password, once. The PC needs Wi-Fi or a second port for its own connection.
    - **a Raspberry Pi**: [prepare it](#prepare-the-raspberry-pi), enter its SSH host and press **Install or update the agent**.
+
+To start Jackfield at login, tick **Start Jackfield when you log in to the PC** in Setup. **Quit Jackfield** in Setup ends it. It runs as the service
+`jackfield` of your account; its log is in `journalctl --user -u jackfield`. `./jackfield --background` does the same as the menu.
 
 Without a desktop that can ask for the password, run `sudo agent/install-linux.sh` instead of pressing **Set up this PC**.
 
@@ -60,7 +63,7 @@ On the rest of this page, opening the app takes the place of `./jackfield`.
 
 ## Use this Mac
 
-1. The Mac needs Wi-Fi for its own connection, an Ethernet port or a USB-Ethernet adapter, and Apple's Command Line Tools (`xcode-select --install`).
+1. The Mac needs Wi-Fi or a second port for its own connection, an Ethernet port or a USB-Ethernet adapter, and Apple's Command Line Tools (`xcode-select --install`).
 2. Start the control center with `./jackfield`. It opens http://localhost:8790.
 3. In **Setup**, choose **this Mac, directly** and press **Set up this Mac**. macOS asks for an administrator password. This is needed once.
 4. Connect a device to the Ethernet port.
@@ -103,6 +106,7 @@ The agent goes to `/opt/jackfield` on the Pi and runs as the service `jackfield-
 | `--data DIR` | Another folder for what is saved, see [where the data is](privacy-and-security.md#where-the-data-is) |
 | `--until-closed` | End when the standard input closes. The Mac app uses this |
 | `--no-browser` | Don't open the dashboard |
+| `--background` | On Linux: run without the terminal, see [Linux](#linux) |
 
 ## The first cable
 
@@ -126,12 +130,12 @@ Install the agent on each one. The dashboard listens to one at a time, the one n
 git pull
 ```
 
-For the Mac app, run `mac/build.sh` again. Start the control center again and press **Install or update the agent** in Setup, or **Set up this Mac again**. Saved networks are kept.
+For the Mac app, run `mac/build.sh` again. Start the control center again (on Linux: **Quit Jackfield** in Setup, then open it from the menu) and press **Install or update the agent** in Setup, or **Set up this Mac again**. Saved networks are kept.
 
 ## Remove
 
 This Mac: press **Remove it** in Setup, or run `sudo agent/install-mac.sh "$(id -u)" remove`, on Linux `sudo agent/install-linux.sh "$(id -u)" remove`. `linux/menu.sh remove` takes
-Jackfield out of the menu.
+Jackfield out of the menu and ends the start at login.
 
 A Raspberry Pi: press **Remove it** in Setup, or run `agent/install.sh user@raspberrypi.local remove`. The Ethernet port is back in normal use. The log of
 recent plug-ins stays in `/var/lib/jackfield` on the Pi until you delete it. On the Mac, delete
