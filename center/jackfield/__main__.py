@@ -93,7 +93,7 @@ class App:
                                "url": chosen.get("url", base.get("url")),
                                "has_key": bool(ai.read_key(name)) if name != "claude" else None}
         return {"pi_host": self.store.setting("pi_host", PI_HOST), "direct": system.DIRECT, "probe": self.store.setting("probe", "pi") if system.DIRECT else "pi", "mac_port": self.store.setting("mac_port", ""),
-                "mac_ports": {} if self.demo else mac_ports(), "mac_ready": os.path.exists(PORT_HELPER), "obstacles": {"only": [], "lacks": None} if self.demo else obstacles(), "login": self.ordinary and background.at_login(), "secrets_file": None if self.demo else system.secrets_file(), "provider": saved.get("provider", "claude"),
+                "mac_ports": {} if self.demo else mac_ports(), "mac_ready": os.path.exists(PORT_HELPER), "obstacles": {"only": [], "lacks": None} if self.demo else obstacles(), "login": background.at_login() if self.ordinary else None, "quit": self.ordinary, "secrets_file": None if self.demo else system.secrets_file(), "provider": saved.get("provider", "claude"),
                 "auto": saved.get("auto", False), "updates": self.updates.wanted(), "version": __version__, "providers": providers, **self.places()}
 
     def places(self):
@@ -462,6 +462,8 @@ def main():
     a = parser.parse_args()
     ordinary = system.LINUX and not (a.port or a.data or a.demo)
     a.port = a.port or (8791 if a.demo else 8790)
+    if a.background:
+        os.environ["JACKFIELD_APP"] = "1"       # also if it has to run here: the page then says how to open it again
     if a.background and ordinary and background.start(a.port):
         print(f"Jackfield runs in the background: http://localhost:{a.port}   (to end it, open Setup and press Quit Jackfield)")
         if not a.no_browser:

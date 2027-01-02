@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/hero.svg" alt="Jackfield: a compass rose with an Ethernet port at its centre, its lines leading to a router, a camera, a server and a laptop. Knows what you plugged in. Network mapper." width="100%">
+  <img src="docs/images/hero.svg" alt="Jackfield: a compass rose with an Ethernet port at its centre, its lines leading to a router, a camera, a server and a laptop. Knows what you plugged in. Network mapper for Linux, Mac and Windows." width="100%">
 </p>
 
 # Jackfield

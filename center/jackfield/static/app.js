@@ -942,10 +942,10 @@ async function drawDeleted() {
 const shell = (ask) => window.webkit?.messageHandlers?.jackfield?.postMessage(ask);
 async function drawShell() {
   const now = await shell({}), box = $("#shell");
-  if (!now && box && typeof places?.login === "boolean") {     // on Linux the control center does it
+  if (!now && box && places?.quit) {     // on Linux the control center does it
     const on = h("input", { type: "checkbox", checked: places.login, onchange: async () => { try { on.checked = (await api("login", { on: on.checked })).on; } catch (err) { on.checked = !on.checked; toast(err.message); } } });
-    box.replaceChildren(h("fieldset", {}, h("legend", {}, t("The app")), h("label.check", {}, on, t("Start Jackfield when you log in to the Mac")),
-      h("p.soft", {}, t("It then runs in the background, without a terminal, so that plug-ins are saved and paired phones can use it.")),
+    box.replaceChildren(h("fieldset", {}, h("legend", {}, t("The app")), places.login != null && [h("label.check", {}, on, t("Start Jackfield when you log in to the Mac")),
+      h("p.soft", {}, t("It then runs in the background, without a terminal, so that plug-ins are saved and paired phones can use it."))],
       h("button", { type: "button", onclick: act(async () => { if (confirm(t("Quit Jackfield? Plug-ins are not saved and phones cannot use it until you start it again."))) await api("quit", {}); }) }, t("Quit Jackfield"))));
   }
   if (!now || !box) return;

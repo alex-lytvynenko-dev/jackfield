@@ -47,7 +47,7 @@ Description=Jackfield, the control center
 
 [Service]
 ExecStart=/bin/sh {quoted(PROGRAM)} --no-browser
-Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONUNBUFFERED=1 JACKFIELD_APP=1
 Restart=on-failure
 RestartSec=5
 
