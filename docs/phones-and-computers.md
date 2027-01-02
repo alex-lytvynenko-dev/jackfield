@@ -1,5 +1,7 @@
 # Phones and other computers
 
+> New: this has been tested with a stand-in for Tailscale, not yet with a real phone.
+
 Jackfield can be used from a phone, a tablet or another computer. There is one set of data, and it stays on the Mac. What one device changes
 appears on all others at once.
 

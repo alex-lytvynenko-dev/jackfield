@@ -47,7 +47,7 @@ class Lending(unittest.TestCase):
             here.settimeout(0.05)
             try:
                 answer = json.loads(here.recv(1000))["error"]
-            except TimeoutError:
+            except socket.timeout:     # its name before Python 3.10
                 answer = None
         return taken, answer
 

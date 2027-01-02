@@ -88,6 +88,14 @@ With a Raspberry Pi:
 | [Development](docs/development.md) | Code layout, tests, translations |
 | [Changelog](CHANGELOG.md) | What changed |
 
+## New and not yet tried for real
+
+These parts pass their tests, but so far only with stand-ins. If one fails for you, please [open an issue](https://github.com/alex-lytvynenko-dev/jackfield/issues).
+
+- **Phones and other computers:** not yet tried with a real phone or a real Tailscale network.
+- **Linux:** tried in a virtual machine with Ubuntu 24.04 and a simulated cable, not on a real computer.
+- **Windows:** tried with Windows' Python and SSH under Wine, not on a real PC.
+
 ## Limits
 
 - One device at a time: it identifies what is on its cable. It does not scan a network from afar.
