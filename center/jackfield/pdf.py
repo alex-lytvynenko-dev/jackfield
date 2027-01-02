@@ -36,7 +36,7 @@ def make(svg, title, note, wide):
     if not svg.startswith("<svg"):
         raise ValueError("There is no map to export.")
     browser = find_browser()
-    folder = tempfile.mkdtemp()
+    folder = tempfile.mkdtemp(dir=system.work_folder(browser))
     try:
         page, out = Path(folder, "map.html"), Path(folder, "map.pdf")
         page.write_text(PAGE.format(title=html.escape(title), note=html.escape(note), svg=svg, turn="landscape" if wide else "portrait"), encoding="utf-8")

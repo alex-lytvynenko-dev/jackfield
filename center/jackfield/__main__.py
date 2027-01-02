@@ -92,7 +92,7 @@ class App:
                                "url": chosen.get("url", base.get("url")),
                                "has_key": bool(ai.read_key(name)) if name != "claude" else None}
         return {"pi_host": self.store.setting("pi_host", PI_HOST), "direct": system.DIRECT, "probe": self.store.setting("probe", "pi") if system.DIRECT else "pi", "mac_port": self.store.setting("mac_port", ""),
-                "mac_ports": {} if self.demo else mac_ports(), "mac_ready": os.path.exists(PORT_HELPER), "provider": saved.get("provider", "claude"),
+                "mac_ports": {} if self.demo else mac_ports(), "mac_ready": os.path.exists(PORT_HELPER), "secrets_file": None if self.demo else system.secrets_file(), "provider": saved.get("provider", "claude"),
                 "auto": saved.get("auto", False), "updates": self.updates.wanted(), "version": __version__, "providers": providers, **self.places()}
 
     def places(self):
@@ -105,7 +105,7 @@ class App:
         if not HOST.match(host):
             raise ValueError("The SSH host may hold letters, digits and . _ @ : - only.")
         probe, port = new.get("probe", "pi"), str(new.get("mac_port") or "")
-        if probe not in ("pi", "mac") or probe == "mac" and not system.DIRECT or port and not re.fullmatch(r"en\d+", port):
+        if probe not in ("pi", "mac") or probe == "mac" and not system.DIRECT or port and not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}" if system.LINUX else r"en\d+", port):
             raise ValueError("Unknown probe.")
         if new.get("provider") not in ai.PROVIDERS:
             raise ValueError("Unknown provider.")

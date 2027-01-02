@@ -1,15 +1,19 @@
 """What the control center asks of the computer it runs on: where secrets are kept and where other programs are. One place for what
-differs between macOS and Windows."""
+differs between macOS, Windows and Linux."""
 import contextlib
 import ctypes
+import json
 import os
 import shutil
 import subprocess
 import sys
+import threading
 
 WINDOWS = sys.platform == "win32"
-NAME = "windows" if WINDOWS else "mac"      # the page names the computer accordingly, see i18n.js
+LINUX = sys.platform.startswith("linux")
+NAME = "windows" if WINDOWS else "linux" if LINUX else "mac"     # the page names the computer accordingly, see i18n.js
 DIRECT = not WINDOWS                        # whether the analyzer can use this computer's own Ethernet port
+PORT_HELPER = "/run/jackfield-port.sock" if LINUX else "/var/run/jackfield.sock"       # is there when that port has been set up
 SERVICE = "jackfield"
 
 
@@ -61,8 +65,20 @@ def browser():
     if WINDOWS:
         return first(programs(r"Google\Chrome\Application\chrome.exe", r"Microsoft\Edge\Application\msedge.exe",
                               r"BraveSoftware\Brave-Browser\Application\brave.exe", r"Chromium\Application\chrome.exe"))
+    if LINUX:
+        return next(filter(None, map(shutil.which, ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge",
+                                                    "microsoft-edge-stable", "brave-browser", "brave"))), None)
     return first(f"{folder}/{name}.app/Contents/MacOS/{name}" for folder in ("/Applications", os.path.expanduser("~/Applications"))
                  for name in ("Google Chrome", "Microsoft Edge", "Brave Browser", "Chromium", "Google Chrome Canary"))
+
+
+def work_folder(program):
+    """Where the browser can read and write, None for anywhere. One from the Snap Store, as on Ubuntu, sees neither /tmp nor hidden folders."""
+    if not (LINUX and program.startswith("/snap/")):
+        return None
+    folder = os.path.expanduser(f"~/snap/{os.path.basename(program)}/common")
+    os.makedirs(folder, exist_ok=True)
+    return folder
 
 
 # ---------------------------------------------------------------- secrets: printable ASCII text under a name
@@ -119,14 +135,67 @@ class _CredentialManager:
         self.api.CredDeleteW(f"{SERVICE}/{name}", self.GENERIC, 0)
 
 
-_vault = _CredentialManager() if WINDOWS else _Keychain()
+class _Keyring:
+    """The keyring of the Linux desktop, through secret-tool. Without one, a file that only this account can read."""
+
+    def __init__(self):
+        self.file = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "jackfield", "secrets.json")
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def _tool(verb, name, *options, secret=""):
+        try:        # the desktop may ask for the password of the keyring meanwhile
+            p = subprocess.run(["secret-tool", verb, *options, "service", SERVICE, "account", name], capture_output=True, text=True, timeout=60, input=secret)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return p.stdout.strip() if p.returncode == 0 else None
+
+    def _in_file(self):
+        try:
+            with open(self.file, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def _to_file(self, name, secret):
+        with self.lock:
+            old = self._in_file()
+            new = {k: v for k, v in {**old, name: secret}.items() if v is not None}
+            if new == old:
+                return
+            os.makedirs(os.path.dirname(self.file), mode=0o700, exist_ok=True)
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(self.file + ".new")
+            with open(os.open(self.file + ".new", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+                json.dump(new, f)
+            os.replace(self.file + ".new", self.file)
+
+    def read(self, name):
+        return self._in_file().get(name) or self._tool("lookup", name) or None
+
+    def save(self, name, secret):
+        in_keyring = self._tool("store", name, f"--label=Jackfield: {name}", secret=secret) is not None and self._tool("lookup", name) == secret
+        self._to_file(name, None if in_keyring else secret)
+        return True
+
+    def forget(self, name):
+        self._tool("clear", name)
+        self._to_file(name, None)
+
+
+_vault = _CredentialManager() if WINDOWS else _Keyring() if LINUX else _Keychain()
+
+
+def secrets_file():
+    """The file with the secrets that no keyring took, or None."""
+    return _vault.file if LINUX and _vault._in_file() else None
 
 
 def read_secret(name):
     """None when there is none."""
     try:
         return _vault.read(name)
-    except FileNotFoundError:       # neither macOS nor Windows
+    except FileNotFoundError:       # a system without the program "security"
         return None
 
 

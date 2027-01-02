@@ -1,6 +1,6 @@
 # Getting started
 
-Devices are connected either to this Mac or to a Raspberry Pi. On Windows, start with [Windows](#windows). Everything else is the same, and you can switch between the two in **Setup** at any time.
+Devices are connected either to this Mac or to a Raspberry Pi. On Windows, start with [Windows](#windows), on Linux with [Linux](#linux). Everything else is the same, and you can switch between the two in **Setup** at any time.
 
 ## Windows
 
@@ -22,6 +22,26 @@ Jackfield runs on Windows 11 with a Raspberry Pi as the analyzer. The PC's own E
 
 On the rest of this page, `.\jackfield.cmd` takes the place of `./jackfield`, and `py agent\install.py` that of `agent/install.sh`.
 API keys and router passwords are in the Credential Manager, where they begin with `jackfield/`.
+
+## Linux
+
+Jackfield runs on a PC with Linux, with a Raspberry Pi or the PC's own Ethernet port. It was tested with Ubuntu 24.04 in a virtual machine with a simulated cable, not yet on a real computer. Debian 12 and later should work as well.
+
+1. Install what may be missing: `sudo apt install git openssh-client libsecret-tools`. The last one lets Jackfield keep passwords in the keyring of the desktop.
+2. Get Jackfield: `git clone https://github.com/alex-lytvynenko-dev/jackfield.git`.
+3. Run `./jackfield` in its folder. It opens http://localhost:8790 and runs until you press Ctrl+C. `linux/menu.sh` puts it into the menu of applications.
+4. In **Setup**, choose where your devices are plugged in:
+   - **this PC, directly**: press **Set up this PC**. Linux asks for an administrator password, once. The PC needs Wi-Fi or a second port for its own connection.
+   - **a Raspberry Pi**: [prepare it](#prepare-the-raspberry-pi), enter its SSH host and press **Install or update the agent**.
+
+Without a desktop that can ask for the password, run `sudo agent/install-linux.sh` instead of pressing **Set up this PC**.
+
+While the analyzer runs, no other program of the PC sees the port; it is not even in the list of network connections. It comes back by itself when
+you press **Stop analyzer**, when the control center ends, and after a crash.
+
+Without a keyring, for example on a server, passwords and keys are in `~/.config/jackfield/secrets.json`, which only your account can read. Setup says so when that is the case.
+
+For [phones and other computers](phones-and-computers.md), Tailscale on Linux has to accept commands from your account: `sudo tailscale set --operator=$USER`.
 
 ## The Mac app
 
@@ -50,7 +70,7 @@ On the rest of this page, opening the app takes the place of `./jackfield`.
 While the analyzer runs, macOS does not use that port: its network service is switched off. It is switched on again when you press **Stop analyzer**,
 end the control center or choose a Raspberry Pi. After a crash or a power cut the small service that was set up does it.
 
-The same from the command line: `sudo agent/install-mac.sh`.
+The same from the command line: `sudo agent/install-mac.sh`, on Linux `sudo agent/install-linux.sh`.
 
 ## Prepare the Raspberry Pi
 
@@ -110,8 +130,9 @@ For the Mac app, run `mac/build.sh` again. Start the control center again and pr
 
 ## Remove
 
-This Mac: press **Remove it** in Setup, or run `sudo agent/install-mac.sh "$(id -u)" remove`.
+This Mac: press **Remove it** in Setup, or run `sudo agent/install-mac.sh "$(id -u)" remove`, on Linux `sudo agent/install-linux.sh "$(id -u)" remove`. `linux/menu.sh remove` takes
+Jackfield out of the menu.
 
 A Raspberry Pi: press **Remove it** in Setup, or run `agent/install.sh user@raspberrypi.local remove`. The Ethernet port is back in normal use. The log of
 recent plug-ins stays in `/var/lib/jackfield` on the Pi until you delete it. On the Mac, delete
-the folder of the program and `~/Applications/Jackfield.app`. Your data stays in `~/Library/Application Support/Jackfield`, on Windows in `Jackfield` in your user folder, until you delete that as well.
+the folder of the program and `~/Applications/Jackfield.app`. Your data stays in `~/Library/Application Support/Jackfield`, on Windows in `Jackfield` in your user folder, on Linux in `~/.local/share/jackfield`, until you delete that as well.

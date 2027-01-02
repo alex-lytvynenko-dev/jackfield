@@ -1,4 +1,5 @@
-"""Linux network plumbing: a private network namespace, link state, the raw socket. mac.py is its counterpart for macOS."""
+"""Linux network plumbing: a private network namespace, link state, the raw socket. mac.py is its counterpart for macOS.
+lend.py uses this computer's own port with it."""
 import array
 import asyncio
 import contextlib
@@ -122,6 +123,35 @@ class Namespace:
 
 def run(*args):
     return subprocess.run(args, check=True, capture_output=True, text=True, timeout=10).stdout
+
+
+def _has(ifname, what):
+    return os.path.exists(f"/sys/class/net/{ifname}/{what}")
+
+
+def ethernet_ports():
+    """{device: name} of the Ethernet ports of this computer. Left out: Wi-Fi, a phone that shares its connection, and what exists only in
+    the kernel."""
+    found = {}
+    for name in sorted(os.listdir("/sys/class/net")):
+        if not _has(name, "device") or _has(name, "wireless") or _has(name, "phy80211") or name.startswith(("usb", "wl", "ww", "thunderbolt")):
+            continue
+        with contextlib.suppress(OSError), open(f"/sys/class/net/{name}/type") as f:
+            if f.read().strip() == "1":
+                found[name] = "USB-Ethernet" if "/usb" in os.path.realpath(f"/sys/class/net/{name}/device") else "Ethernet"
+    return found
+
+
+def ways_out():
+    """The ports that lead to the world now, as far as the routes say."""
+    routes = [line.split() for family in ("-4", "-6") for line in run("ip", family, "route", "show", "default").splitlines()]
+    return {r[r.index("dev") + 1] for r in routes if "dev" in r}
+
+
+def only_way_out(port, ways):
+    """Whether this computer would lose its network without the port: it is part of a bridge or a bond, or every route to the world needs
+    it. A VPN is not another way, since it runs over one of the others."""
+    return _has(port, "master") or bool(ways) and not any(w != port and _has(w, "device") for w in ways)
 
 
 def _parse_links(data):

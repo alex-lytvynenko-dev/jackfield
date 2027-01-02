@@ -19,7 +19,7 @@ PI_HOST = "raspberrypi.local"       # the name a new Raspberry Pi has; Setup cha
 AGENT = Path(__file__).parents[2] / "agent"
 THIS_MAC = "this Mac"               # stands where the SSH host of a Pi would, and cannot be one because of the space
 VENDORS = "https://raw.githubusercontent.com/systemd/systemd/main/hwdb.d/20-OUI.hwdb"    # the register that a Pi has already
-PORT_HELPER = "/var/run/jackfield.sock"
+PORT_HELPER = system.PORT_HELPER
 HOST = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.@:-]{0,200}$")
 
 
@@ -42,6 +42,8 @@ def agent_command(store, arguments, *ssh_options):
         data = os.path.dirname(os.path.abspath(store.path))
         # Not in the data folder: the path of a socket has to be short.
         sock = os.path.join(tempfile.gettempdir(), f"jackfield-{hashlib.sha256(data.encode()).hexdigest()[:12]}", "agent.sock")
+        if system.LINUX:        # the one of the service that holds the port, see agent/jackfield_agent/lend.py
+            sock = "/run/jackfield-direct/agent.sock"
         verb, *rest = arguments.split()
         if verb == "stream":
             verb, port = "local", store.setting("mac_port", "")
@@ -57,7 +59,7 @@ def mac_ports():
     if not system.DIRECT:
         return {}
     try:
-        return json.loads(subprocess.run([sys.executable, "-c", "import json; from jackfield_agent import macport; print(json.dumps(macport.ethernet_ports()))"],
+        return json.loads(subprocess.run([sys.executable, "-c", f"import json; from jackfield_agent import {'netif' if system.LINUX else 'macport'} as m; print(json.dumps(m.ethernet_ports()))"],
                                          cwd=AGENT, capture_output=True, text=True, timeout=20).stdout)
     except (OSError, ValueError, subprocess.SubprocessError):
         return {}
@@ -227,8 +229,13 @@ def admin_error(line):
     return re.sub(r"^\d+:\d+: execution error: (.*?)( \(-?\d+\))?$", r"\1", line)
 
 
+# What pkexec ends with when the dialog was closed, and when it could not ask.
+PKEXEC = {126: "The password dialog was cancelled, so nothing was changed.",
+          127: "Linux could not ask for the administrator password. In the folder of Jackfield, run in a terminal: sudo agent/install-linux.sh"}
+
+
 class Installer:
-    """Puts the agent on a Pi with agent/install.py, or prepares this Mac with agent/install-mac.sh. Removes both as well."""
+    """Puts the agent on a Pi with agent/install.py, or prepares this computer with agent/install-mac.sh or install-linux.sh. Removes both as well."""
 
     def __init__(self, store, done):
         self.store, self.done, self.job = store, done, None
@@ -245,7 +252,9 @@ class Installer:
 
     def _run(self, host, remove):
         here, action = host == THIS_MAC, "remove" if remove else "install"
-        if here:        # macOS asks for the password itself
+        if here and system.LINUX:       # the desktop asks for the password
+            argv = ["pkexec", "/bin/sh", str(AGENT / "install-linux.sh"), str(os.getuid()), action]
+        elif here:      # macOS asks for the password itself
             argv = ["osascript", "-e", AS_ADMIN, str(AGENT / "install-mac.sh"), str(os.getuid()), action,
                     PROMPTS[action].get(self.store.setting("lang", "en"), PROMPTS[action]["en"])]
         else:
@@ -259,10 +268,13 @@ class Installer:
                 self._add(admin_error(line.strip()) if here else explain(line.strip()) if "Permission denied" in line or "Host key" in line else line.strip())
             ok = p.wait() == 0
             timer.cancel()
-            if ok and here and not remove:
+            if here and system.LINUX:       # which comes with the list of vendors
+                if p.returncode in PKEXEC:
+                    self._add(PKEXEC[p.returncode])
+            elif ok and here and not remove:
                 self._vendors()
         except OSError as e:
-            self._add(str(e))
+            self._add(PKEXEC[127] if here and system.LINUX else str(e))
         with self.store.lock:
             self.job.update(running=False, ok=ok)
             self.store.touch()

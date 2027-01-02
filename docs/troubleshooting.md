@@ -11,6 +11,10 @@
 **The Mac's Ethernet port has no connection although the analyzer is stopped.** Its network service should be on in System Settings, Network. If it is off, switch it on there,
 or press **Set up this Mac again**. The log is `/var/log/jackfield.port.log`.
 
+**On Linux, the port is missing from the network settings.** The analyzer has it. Press **Stop analyzer** or end the control center. The log is in `journalctl -u "jackfield-port@*"`.
+
+**Linux could not ask for the administrator password.** Run `sudo agent/install-linux.sh` in the folder of Jackfield.
+
 **"Pi offline".** Click on it to see the reason.
 
 | Reason | What to do |
@@ -19,7 +23,7 @@ or press **Set up this Mac again**. The log is `/var/log/jackfield.port.log`.
 | The Pi refused the sign-in | Set up the key with `ssh-copy-id`, or on Windows as in [Getting started](getting-started.md#windows) |
 | This Pi is new to your Mac | Sign in once with `ssh` in Terminal and confirm its key |
 | The agent is not installed | Install it in Setup |
-| The program ssh is missing | On Windows, add **OpenSSH Client** in Settings, System, Optional features, and start Jackfield again |
+| The program ssh is missing | On Windows, add **OpenSSH Client** in Settings, System, Optional features, and start Jackfield again. On Linux, install `openssh-client` |
 
 **The installer says that the connection runs over the Ethernet port.** Connect the Pi by Wi-Fi and use its Wi-Fi address.
 

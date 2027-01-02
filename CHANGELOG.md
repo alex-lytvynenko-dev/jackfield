@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Several devices can be added at once, also from a pasted list, and several can be chosen to set their room or type, connect them or delete them.
 - The demo has a button that plugs in another device.
 - Windows: the control center runs on Windows 11 with a Raspberry Pi as the analyzer. Started with `jackfield.cmd`; passwords are in the Credential Manager. The PC's own Ethernet port is not supported yet.
+- Linux: the control center runs on a PC with Linux, with a Raspberry Pi or the PC's own Ethernet port as the analyzer. Passwords are in the keyring of the desktop, or without one in a file for your account only.
 - Networks, devices and ports have permanent IDs in the database, as a basis for the exchange between copies. The old file is kept as `jackfield.db.before-sharing`.
 
 ### Changed

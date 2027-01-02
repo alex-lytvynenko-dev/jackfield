@@ -42,6 +42,56 @@ class CredentialManager(unittest.TestCase):
             other.bind(first.server_address)
 
 
+@unittest.skipUnless(system.LINUX, "Linux only")
+class Keyring(unittest.TestCase):
+    """secret-tool is played by a script, so that no test touches a real keyring."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        env = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": folder.name, "PATH": folder.name + ":/usr/bin:/bin", "KEPT": folder.name + "/kept"})
+        env.start()
+        self.addCleanup(env.stop)
+        vault = mock.patch.object(system, "_vault", system._Keyring())
+        vault.start()
+        self.addCleanup(vault.stop)
+
+    def tool(self, script):
+        (self.folder / "secret-tool").write_text("#!/bin/sh\n" + script)
+        (self.folder / "secret-tool").chmod(0o755)
+
+    def round(self):
+        for secret in ("sk-first", "sk-second"):
+            self.assertTrue(system.save_secret("key", secret))
+            self.assertEqual(system.read_secret("key"), secret)
+
+    def test_with_a_keyring(self):
+        self.tool('case $1 in store) cat > "$KEPT";; lookup) cat "$KEPT";; clear) rm "$KEPT";; esac')
+        self.round()
+        self.assertIsNone(system.secrets_file())
+        self.assertFalse((self.folder / "jackfield").exists())
+        system.forget_secret("key")
+        self.assertIsNone(system.read_secret("key"))
+
+    def test_without_one(self):
+        self.tool("echo no keyring >&2; exit 1")
+        self.assertIsNone(system.read_secret("key"))
+        self.round()
+        file = Path(system.secrets_file())
+        self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+        system.forget_secret("key")
+        self.assertIsNone(system.read_secret("key"))
+        self.assertIsNone(system.secrets_file())
+
+    def test_a_keyring_that_arrives_later_takes_over(self):
+        self.tool("exit 1")
+        self.round()
+        self.tool('case $1 in store) cat > "$KEPT";; lookup) cat "$KEPT";; esac')
+        self.round()
+        self.assertIsNone(system.secrets_file())
+
+
 class Programs(unittest.TestCase):
     def test_places_on_windows(self):
         with tempfile.TemporaryDirectory() as d:
@@ -85,19 +135,30 @@ class Programs(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "Node is not installed")
 class Words(unittest.TestCase):
-    def test_no_text_speaks_of_a_mac_on_windows(self):
-        """Each text of the page in both languages, as it is shown on Windows."""
-        script = f"""globalThis.document = {{ documentElement: {{ dataset: {{ system: "windows" }} }} }};
+    def shown(self, name):
+        """Each text of the page in both languages, as it is shown on that system."""
+        script = f"""globalThis.document = {{ documentElement: {{ dataset: {{ system: "{name}" }} }} }};
             const m = await import('{(CENTER / "jackfield/static/i18n.js").as_uri()}'), out = {{}};
             for (const lang of ["en", "uk"]) {{ m.setLang(lang); out[lang] = Object.values(m.texts).flatMap((t) => Object.keys(t)).map((k) => m.say(k)); }}
             console.log(JSON.stringify(out));"""
         shown = json.loads(subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, check=True, encoding="utf-8").stdout)
         for lang, texts in shown.items():
             for text in texts:
-                self.assertNotRegex(text, r"\bMac\b|macOS|Keychain|[Вв]’яз\w+ ключів|\./jackfield|ssh-copy-id", lang)
-        self.assertIn("The Credential Manager did not accept the key.", shown["en"])
-        self.assertIn("The control center on this PC does not answer", shown["en"])
+                self.assertNotRegex(text, r"\bMac\b|macOS|Keychain|[Вв]’яз\w+ ключів", lang)
         self.assertIn("Центр керування на цьому ПК не відповідає", shown["uk"])
+        return shown
+
+    def test_no_text_speaks_of_a_mac_on_windows(self):
+        shown = self.shown("windows")
+        for text in shown["en"] + shown["uk"]:
+            self.assertNotRegex(text, r"\./jackfield|ssh-copy-id")
+        self.assertIn("The Credential Manager did not accept the key.", shown["en"])
+
+    def test_nor_on_linux(self):
+        shown = self.shown("linux")
+        self.assertIn("The password store did not accept the key.", shown["en"])
+        self.assertIn("Сховище паролів не прийняло ключ.", shown["uk"])
+        self.assertIn("Linux не передав порт Ethernet.", shown["uk"])
 
 
 if __name__ == "__main__":

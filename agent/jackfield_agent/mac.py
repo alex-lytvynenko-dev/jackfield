@@ -16,7 +16,9 @@ from .wire import Wire
 SIOCGIFMEDIA, IFM_AVALID, IFM_ACTIVE = 0xC02C6938, 1, 2
 REASONS = {"no such port": "No Ethernet port was found on this Mac. Plug in a USB-Ethernet adapter.",
            "only way out": "This Mac has no other connection than its Ethernet port. Connect it by Wi-Fi first.",
-           "busy": "Another program is using the Ethernet port through Jackfield."}
+           "busy": "Another program is using the Ethernet port through Jackfield.",
+           "gone": "The Ethernet port is gone. The adapter may have been unplugged.",
+           "failed": "macOS did not hand over the Ethernet port."}     # on Linux the dashboard says Linux
 NOT_SET_UP = "The Ethernet port of this Mac is not set up yet. Do it in Setup."
 run = macport.run
 
@@ -79,7 +81,7 @@ class Namespace:
         except (OSError, ValueError):
             answer, handles = {}, []
         if not handles:
-            raise Unavailable(REASONS.get(answer.get("error"), "macOS did not hand over the Ethernet port."))
+            raise Unavailable(REASONS.get(answer.get("error"), REASONS["failed"]))
         self.lease.setblocking(False)
         self.frames = socket.socket(fileno=handles[0])
         self.frames.setblocking(False)

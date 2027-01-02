@@ -483,8 +483,8 @@ async def relay(agent, reader, writer, ip, port):
         back.close()
 
 
-async def serve_clients(agent, path, group):
-    async def client(reader, writer):
+async def serve_clients(agent, path, group=None, uid=None):
+    async def client(reader, writer, ask=None):
         ready = asyncio.Event()
 
         async def commands():
@@ -494,10 +494,11 @@ async def serve_clients(agent, path, group):
                         agent.again()
         listener = None
         try:
-            ask = json.loads(await asyncio.wait_for(reader.readline(), 10))
+            ask = ask or json.loads(await asyncio.wait_for(reader.readline(), 10))
             if "connect" in ask:
                 return await relay(agent, reader, writer, *ask["connect"])
             listener = asyncio.create_task(commands())
+            listener.add_done_callback(lambda _: ready.set())
             seq = int(ask.get("since", 0)) if ask.get("epoch") == agent.journal.epoch else 0
             agent.journal.waiters.add(ready)
 
@@ -529,7 +530,9 @@ async def serve_clients(agent, path, group):
     if group:
         os.chown(path, 0, grp.getgrnam(group).gr_gid)
     os.chmod(path, 0o660 if group else 0o600)
-    return server
+    if uid is not None:     # last, since afterwards it is not ours to change
+        os.chown(path, uid, -1)
+    return server, client
 
 
 def stream(path, since, epoch):
@@ -584,8 +587,8 @@ def connect(path, ip, port):
             sys.exit(f"cannot reach the agent: {e}")
 
 
-async def work(port, state, path, group=None, check_uplink=True, vendors=OUI_FILE, client=None):
-    """The service itself. With a client, it ends when that one does."""
+async def work(port, state, path, group=None, check_uplink=True, vendors=OUI_FILE, client=None, lent=None):
+    """The service itself. With a client, it ends when that one does. So it does when the port is lent to an account over a connection."""
     os.makedirs(state, exist_ok=True)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     journal = Journal(os.path.join(state, "events.db"))
@@ -594,13 +597,19 @@ async def work(port, state, path, group=None, check_uplink=True, vendors=OUI_FIL
     if last and last[1] != "link_down":
         journal.add("link_down", last[0], interrupted=True)
     agent = Agent(port, journal, Vendors(vendors), check_uplink)
-    server = await serve_clients(agent, path, group)
+    server, serve = await serve_clients(agent, path, group, lent and lent[0])
     for sig in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(sig, agent.stop)
-    if client:
+    if client or lent:
         async def attend():
-            await agent.ready.wait()
-            await pass_on(path, *client)
+            try:
+                await asyncio.wait_for(agent.ready.wait(), 20 if lent else None)
+                if lent:
+                    await serve(*await asyncio.open_connection(sock=lent[1]), lent[2])
+                else:
+                    await pass_on(path, *client)
+            except (OSError, asyncio.TimeoutError) as e:
+                log.warning("the connection ended: %r", e)
             with contextlib.suppress(OSError):
                 os.unlink(path)
             agent.stop()
@@ -610,9 +619,10 @@ async def work(port, state, path, group=None, check_uplink=True, vendors=OUI_FIL
 
 
 def local(a):
-    """Run by the control center on the Mac itself: the service and its only client in one program."""
+    """Run by the control center on this computer itself. On a Mac: the service and its only client in one program."""
     if sys.platform != "darwin":
-        sys.exit("A direct connection works on a Mac only.")
+        from . import lend
+        return lend.stream(a.port, a.since, a.epoch)
     os.umask(0o077)
     try:
         asyncio.run(work(system.choose(a.port), a.state, a.socket, vendors=a.vendors, client=(a.since, a.epoch)))
@@ -635,13 +645,16 @@ def main():
     s.add_argument("--since", type=int, default=0)
     s.add_argument("--epoch", default="")
     s.add_argument("--socket", default=SOCKET)
-    m = sub.add_parser("local", help="on a Mac: run and stream in one, until the input closes")
+    m = sub.add_parser("local", help="for this computer's own port: stream until the input closes")
     m.add_argument("--port", default="", help="such as en5; without it the port with a cable")
     m.add_argument("--state", required=True)
     m.add_argument("--socket", required=True)
     m.add_argument("--vendors", default="")
     m.add_argument("--since", type=int, default=0)
     m.add_argument("--epoch", default="")
+    d = sub.add_parser("lend", help="on Linux, as root: started by systemd for a connection, see install-linux.sh")
+    d.add_argument("--uid", type=int, required=True)
+    d.add_argument("--state", required=True)
     c = sub.add_parser("connect")
     c.add_argument("ip")
     c.add_argument("port", type=int)
@@ -654,4 +667,8 @@ def main():
     logging.basicConfig(level=logging.INFO if a.mode == "run" else logging.WARNING, format="%(levelname)s %(message)s")
     if a.mode == "local":
         return local(a)
+    if a.mode == "lend":
+        from . import lend
+        os.umask(0o077)
+        return lend.main(a.uid, a.state, socket.socket(fileno=os.dup(0)))
     asyncio.run(work(a.port, a.state, a.socket, a.group, not a.no_uplink_check))

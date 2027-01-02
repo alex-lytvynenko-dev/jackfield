@@ -15,6 +15,8 @@ The agent is the same program in both places. Only the way it gets hold of the p
 **On a Raspberry Pi** the agent moves the port into a network namespace of its own. Wi-Fi, Docker and the rest of the Pi cannot see it, and nothing is
 routed or bridged. When the agent stops, the kernel gives the port back.
 
+**On a PC with Linux** it is the same as on a Pi, except that the agent runs only while the control center is connected to it. systemd starts it for that connection, and when it ends, Linux gives the port back.
+
 **On a Mac** there are no namespaces. Instead, macOS stops using the port: its network service is switched off, so the Mac takes neither an address nor its internet
 connection from the cable. The port gets no address in macOS at all. The agent works with raw frames and speaks the little TCP and UDP it needs by itself
 (`wire.py`), so an address range that is also in use on the Wi-Fi does no harm.
